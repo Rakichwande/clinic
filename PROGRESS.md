@@ -1,0 +1,60 @@
+# Progress
+
+## Phase 0: discovery and setup
+- [ ] Interview a South Sudanese clinician or clinic manager
+- [ ] Collect forms, price list, drug list, common lab tests
+- [ ] Confirm the patient flow and screen sketches
+- [ ] Install Laravel, MySQL and Git; first commit
+
+## Phase 1: access
+- [ ] Set up a MySQL test database for Pest
+- [ ] Migrations: facilities, branches, roles; change users and sessions to UUIDs
+- [ ] Models and the BelongsToFacility trait (not on User)
+- [ ] Login with facility code, branch, username, password; disable registration and email reset
+- [ ] Roles, permissions and audit trail
+- [ ] User management controller, requests, policy and page
+
+## Phase 2: reception and queue
+- [ ] Migrations: patients, visits, queue_entries, payers, services, prices, charges
+- [ ] Patient and Visit models
+- [ ] RegisterPatient action with a locked per-facility patient number
+- [ ] AddChargeToVisit action
+- [ ] SendToQueue action with emergency flag
+- [ ] Patient search, registration and queue pages
+
+## Phase 3: triage and consultation
+- [ ] Migrations: vitals, consultations, diagnoses, orders, products, batches, prescriptions, with sample stock
+- [ ] RecordVitals action and triage page
+- [ ] Consultation notes, diagnoses and visit history
+- [ ] OrderTest action (order and charge in one transaction)
+- [ ] Prescribe action and prescription form
+
+## Phase 4: laboratory
+- [ ] Migrations: test_components, lab_results
+- [ ] Lab request list and sample collection
+- [ ] EnterResult action and result form
+- [ ] ApproveResults action and return to the doctor
+
+## Phase 5: billing
+- [ ] Migrations: invoices, invoice_items, payments, exchange_rates
+- [ ] CreateInvoice and TakePayment actions
+- [ ] VoidItem action and InvoicePolicy
+- [ ] Billing page and printable receipt
+- [ ] Hold cash patients' lab tests until paid (emergencies excepted)
+- [ ] Shift cash count
+
+## Phase 6: pharmacy
+- [ ] Migration: stock_movements
+- [ ] ReceiveStock and AdjustStock actions
+- [ ] Dispense action
+- [ ] Pharmacy page with expiry and reorder alerts
+
+## Phase 7: release
+- [ ] Local server setup guide with automatic start
+- [ ] Daily backup to an external drive
+- [ ] Test a restore on a second machine
+- [ ] Sample data and short staff guides
+- [ ] Pilot beside paper and list problems
+
+## Decisions and notes
+-
