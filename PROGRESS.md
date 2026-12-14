@@ -7,12 +7,12 @@
 - [ ] Install Laravel, MySQL and Git; first commit
 
 ## Phase 1: access
-- [ ] Set up a MySQL test database for Pest
-- [ ] Migrations: facilities, branches, roles; change users and sessions to UUIDs
-- [ ] Models and the BelongsToFacility trait (not on User)
-- [ ] Login with facility code, branch, username, password; disable registration and email reset
-- [ ] Roles, permissions and audit trail
-- [ ] User management controller, requests, policy and page
+- [ SKIPPED :USE clinic] Set up a MySQL test database for Pest
+- [x] Migrations: facilities, branches, roles; change users and sessions to UUIDs
+- [x] Models and the BelongsToFacility trait (not on User)
+- [x] Login with facility code, branch, username, password; disable registration and email reset
+- [x] Roles, permissions and audit trail
+- [x] User management controller, requests, policy and page
 
 ## Phase 2: reception and queue
 - [ ] Migrations: patients, visits, queue_entries, payers, services, prices, charges
@@ -57,4 +57,7 @@
 - [ ] Pilot beside paper and list problems
 
 ## Decisions and notes
--
+- Version 1 authentication uses facility code, branch, username, and password. Inactive users are refused; login rate limiting and session protection stay enabled.
+- Registration and email password resets are disabled. An authorized admin will reset forgotten passwords in user management. Email verification no longer gates access.
+- Two-factor authentication and passkeys are removed for version 1, including their routes, screens, and tests.
+- Role permissions use exact dotted ability names (for example, `patients.view`). Audit logging is explicit and facility-scoped; successful logins are recorded without automatic clinical-data snapshots.

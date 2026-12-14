@@ -1,0 +1,105 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\Branch;
+use App\Models\Facility;
+use App\Models\Role;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+class PhaseOneDemoSeeder extends Seeder
+{
+    private const TEST_PASSWORD = '1234';
+
+    public function run(): void
+    {
+        DB::transaction(function (): void {
+            $facility = Facility::query()->updateOrCreate(
+                ['code' => 'DEMO-SS-01'],
+                ['name' => 'Phase 1 Demo Clinic'],
+            );
+
+            Branch::withoutGlobalScope('facility')->updateOrCreate(
+                ['facility_id' => $facility->id, 'code' => 'MAIN'],
+                ['name' => 'Main Branch'],
+            );
+
+            $roles = [];
+
+            foreach ([
+                'Admin' => [
+                    'users.view',
+                    'users.create',
+                    'users.update',
+                    'users.reset_password',
+                ],
+                'Viewer' => ['users.view'],
+                'Creator' => ['users.view', 'users.create'],
+                'Editor' => ['users.view', 'users.update'],
+                'Password Admin' => ['users.view', 'users.update', 'users.reset_password'],
+                'No Access' => [],
+            ] as $name => $permissions) {
+                $roles[$name] = Role::withoutGlobalScope('facility')->updateOrCreate(
+                    ['facility_id' => $facility->id, 'name' => $name],
+                    ['permissions' => $permissions],
+                );
+            }
+
+            foreach ([
+                ['username' => 'demo.admin', 'name' => 'Demo Administrator', 'role' => 'Admin', 'active' => true],
+                ['username' => 'demo.viewer', 'name' => 'Demo Viewer', 'role' => 'Viewer', 'active' => true],
+                ['username' => 'demo.creator', 'name' => 'Demo Creator', 'role' => 'Creator', 'active' => true],
+                ['username' => 'demo.editor', 'name' => 'Demo Editor', 'role' => 'Editor', 'active' => true],
+                ['username' => 'demo.password', 'name' => 'Demo Password Admin', 'role' => 'Password Admin', 'active' => true],
+                ['username' => 'demo.noview', 'name' => 'Demo No Access User', 'role' => 'No Access', 'active' => true],
+                ['username' => 'demo.inactive', 'name' => 'Inactive Demo User', 'role' => 'Admin', 'active' => false],
+            ] as $user) {
+                User::query()->updateOrCreate(
+                    ['facility_id' => $facility->id, 'username' => $user['username']],
+                    [
+                        'role_id' => $roles[$user['role']]->id,
+                        'name' => $user['name'],
+                        'email' => $user['username'].'@example.test',
+                        'password' => self::TEST_PASSWORD,
+                        'is_active' => $user['active'],
+                    ],
+                );
+            }
+
+            $otherFacility = Facility::query()->updateOrCreate(
+                ['code' => 'DEMO-SS-02'],
+                ['name' => 'Phase 1 Other Demo Facility'],
+            );
+
+            Branch::withoutGlobalScope('facility')->updateOrCreate(
+                ['facility_id' => $otherFacility->id, 'code' => 'OTHER'],
+                ['name' => 'Other Main Branch'],
+            );
+
+            $otherAdminRole = Role::withoutGlobalScope('facility')->updateOrCreate(
+                ['facility_id' => $otherFacility->id, 'name' => 'Admin'],
+                [
+                    'permissions' => [
+                        'users.view',
+                        'users.create',
+                        'users.update',
+                        'users.reset_password',
+                    ],
+                ],
+            );
+
+            User::query()->updateOrCreate(
+                ['facility_id' => $otherFacility->id, 'username' => 'other.admin'],
+                [
+                    'role_id' => $otherAdminRole->id,
+                    'name' => 'Other Facility Administrator',
+                    'email' => 'other.admin@example.test',
+                    'password' => self::TEST_PASSWORD,
+                    'is_active' => true,
+                ],
+            );
+        });
+    }
+}
