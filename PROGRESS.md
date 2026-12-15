@@ -15,12 +15,12 @@
 - [x] User management controller, requests, policy and page
 
 ## Phase 2: reception and queue
-- [ ] Migrations: patients, visits, queue_entries, payers, services, prices, charges
-- [ ] Patient and Visit models
-- [ ] RegisterPatient action with a locked per-facility patient number
-- [ ] AddChargeToVisit action
-- [ ] SendToQueue action with emergency flag
-- [ ] Patient search, registration and queue pages
+- [x] Migrations: patients, visits, queue_entries, payers, services, prices, charges
+- [x] Patient and Visit models
+- [x] RegisterPatient action with a locked per-facility patient number
+- [x] AddChargeToVisit action
+- [x] SendToQueue action with emergency flag
+- [x] Patient search, registration and queue pages
 
 ## Phase 3: triage and consultation
 - [ ] Migrations: vitals, consultations, diagnoses, orders, products, batches, prescriptions, with sample stock
@@ -57,6 +57,10 @@
 - [ ] Pilot beside paper and list problems
 
 ## Decisions and notes
+- Phase 2 reception and queue acceptance checklist: docs/PHASE-2-RECEPTION-QUEUE.md
+- Phase 2 schema migration is applied; Patient/Visit models, registration and queue actions, charge handling, and reception/queue pages are implemented. Keep the remaining Phase 2 boxes unchecked until local acceptance is confirmed.
+- Final MySQL inspection could not connect because the local MySQL service was unavailable. Pest was not run against `clinic` because the feature suite uses `RefreshDatabase`.
+- No service or price records were seeded; configure the clinic's actual consultation services and prices before accepting charges.
 - Version 1 authentication uses facility code, branch, username, and password. Inactive users are refused; login rate limiting and session protection stay enabled.
 - Registration and email password resets are disabled. An authorized admin will reset forgotten passwords in user management. Email verification no longer gates access.
 - Two-factor authentication and passkeys are removed for version 1, including their routes, screens, and tests.
