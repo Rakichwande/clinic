@@ -61,6 +61,7 @@ class QueueController extends Controller
 
         return Inertia::render('queue/index', [
             'queueEntries' => $queueEntries,
+            'canViewTriage' => $request->user()->can('triage.view'),
             'consultationServices' => Service::query()
                 ->where('facility_id', $facilityId)
                 ->where('is_active', true)

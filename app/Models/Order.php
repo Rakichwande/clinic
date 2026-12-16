@@ -1,0 +1,78 @@
+<?php
+
+namespace App\Models;
+
+use App\Concerns\BelongsToFacility;
+use Database\Factories\OrderFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
+
+/**
+ * @property string $id
+ * @property string $facility_id
+ * @property string $branch_id
+ * @property string $visit_id
+ * @property string $patient_id
+ * @property string $service_id
+ * @property string $ordered_by
+ * @property string $status
+ * @property string|null $clinical_notes
+ * @property Carbon $ordered_at
+ */
+#[Fillable([
+    'facility_id',
+    'branch_id',
+    'visit_id',
+    'patient_id',
+    'service_id',
+    'ordered_by',
+    'status',
+    'clinical_notes',
+    'ordered_at',
+])]
+class Order extends Model
+{
+    /** @use HasFactory<OrderFactory> */
+    use BelongsToFacility, HasFactory, HasUuids;
+
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'ordered_at' => 'datetime',
+        ];
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class);
+    }
+
+    public function patient(): BelongsTo
+    {
+        return $this->belongsTo(Patient::class);
+    }
+
+    public function service(): BelongsTo
+    {
+        return $this->belongsTo(Service::class);
+    }
+
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class);
+    }
+
+    public function orderedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'ordered_by');
+    }
+}

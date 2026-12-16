@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { index as patientsIndex } from '@/routes/patients';
 import { index as queueIndex } from '@/routes/queue';
+import { index as triageIndex } from '@/routes/triage';
 
 type Service = {
     id: string;
@@ -50,9 +51,11 @@ type PaginatedQueue = {
 export default function QueueIndex({
     queueEntries,
     consultationServices,
+    canViewTriage,
 }: {
     queueEntries: PaginatedQueue;
     consultationServices: Service[];
+    canViewTriage: boolean;
 }) {
     return (
         <>
@@ -68,11 +71,20 @@ export default function QueueIndex({
                             Emergency visits are listed before other patients.
                         </p>
                     </div>
-                    <Button variant="outline" asChild>
-                        <Link href={patientsIndex()}>
-                            Reception and patient search
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {canViewTriage && (
+                            <Button variant="outline" asChild>
+                                <Link href={triageIndex()}>
+                                    Triage waiting patients
+                                </Link>
+                            </Button>
+                        )}
+                        <Button variant="outline" asChild>
+                            <Link href={patientsIndex()}>
+                                Reception and patient search
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 {queueEntries.data.length === 0 ? (

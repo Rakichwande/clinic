@@ -1,8 +1,12 @@
 <?php
 
 use App\Http\Controllers\ChargeController;
+use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
+use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
 use App\Models\User;
@@ -23,6 +27,21 @@ Route::middleware(['auth'])->group(function () {
     Route::post('patients/{patient}/visits', [VisitController::class, 'store'])
         ->name('patients.visits.store');
     Route::get('queue', [QueueController::class, 'index'])->name('queue.index');
+    Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
+    Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])
+        ->name('visits.vitals.store');
+    Route::get('consultations', [ConsultationController::class, 'index'])
+        ->name('consultations.index');
+    Route::get('visits/{visit}/consultation', [ConsultationController::class, 'show'])
+        ->name('visits.consultations.show');
+    Route::post('visits/{visit}/consultations', [ConsultationController::class, 'store'])
+        ->name('visits.consultations.store');
+    Route::post('visits/{visit}/orders', [OrderController::class, 'store'])
+        ->name('visits.orders.store');
+    Route::post('visits/{visit}/prescriptions', [PrescriptionController::class, 'store'])
+        ->name('visits.prescriptions.store');
+    Route::get('visits/{visit}/prescriptions/{prescription}/print', [PrescriptionController::class, 'print'])
+        ->name('visits.prescriptions.print');
     Route::post('visits/{visit}/charges', [ChargeController::class, 'store'])
         ->name('visits.charges.store');
 

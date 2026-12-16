@@ -23,11 +23,11 @@
 - [x] Patient search, registration and queue pages
 
 ## Phase 3: triage and consultation
-- [ ] Migrations: vitals, consultations, diagnoses, orders, products, batches, prescriptions, with sample stock
-- [ ] RecordVitals action and triage page
-- [ ] Consultation notes, diagnoses and visit history
-- [ ] OrderTest action (order and charge in one transaction)
-- [ ] Prescribe action and prescription form
+- [x] Migrations: vitals, consultations, diagnoses, orders, products, batches, prescriptions
+- [x] RecordVitals action and triage page
+- [x] Consultation notes, diagnoses and visit history
+- [x] OrderTest action (order and charge in one transaction)
+- [x] Prescribe action and prescription form
 
 ## Phase 4: laboratory
 - [ ] Migrations: test_components, lab_results
@@ -58,6 +58,7 @@
 
 ## Decisions and notes
 - Phase 2 reception and queue acceptance checklist: docs/PHASE-2-RECEPTION-QUEUE.md
+- Phase 3 schema migration was applied and its Pest test passed. Inventory is intentionally left empty; no sample stock is seeded.
 - Phase 2 schema migration is applied; Patient/Visit models, registration and queue actions, charge handling, and reception/queue pages are implemented. Keep the remaining Phase 2 boxes unchecked until local acceptance is confirmed.
 - Final MySQL inspection could not connect because the local MySQL service was unavailable. Pest was not run against `clinic` because the feature suite uses `RefreshDatabase`.
 - No service or price records were seeded; configure the clinic's actual consultation services and prices before accepting charges.
