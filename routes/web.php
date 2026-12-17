@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PrescriptionController;
@@ -32,6 +33,14 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.vitals.store');
     Route::get('consultations', [ConsultationController::class, 'index'])
         ->name('consultations.index');
+    Route::get('laboratory', [LaboratoryController::class, 'index'])
+        ->name('laboratory.index');
+    Route::post('laboratory/orders/{order}/sample', [LaboratoryController::class, 'collectSample'])
+        ->name('laboratory.orders.collect-sample');
+    Route::post('laboratory/orders/{order}/results', [LaboratoryController::class, 'storeResult'])
+        ->name('laboratory.orders.results.store');
+    Route::post('laboratory/orders/{order}/approve', [LaboratoryController::class, 'approveResults'])
+        ->name('laboratory.orders.results.approve');
     Route::get('visits/{visit}/consultation', [ConsultationController::class, 'show'])
         ->name('visits.consultations.show');
     Route::post('visits/{visit}/consultations', [ConsultationController::class, 'store'])

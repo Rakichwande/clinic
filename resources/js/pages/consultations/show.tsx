@@ -7,12 +7,7 @@ import PrescriptionController from '@/actions/App/Http/Controllers/PrescriptionC
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { index as consultationsIndex } from '@/routes/consultations';
@@ -74,6 +69,18 @@ type VisitPrescription = {
     quantity: string | null;
     instructions: string | null;
     prescribed_at: string;
+};
+
+type ApprovedLaboratoryResult = {
+    id: string;
+    test_name: string;
+    component_name: string;
+    value: string;
+    unit: string | null;
+    reference_range: string | null;
+    notes: string | null;
+    approved_by: string;
+    approved_at: string;
 };
 
 type VitalRecord = {
@@ -217,7 +224,7 @@ function VitalSummary({ vital }: { vital: VitalRecord }) {
                 </div>
             )}
             {vital.notes && (
-                <p className="whitespace-pre-wrap text-sm">{vital.notes}</p>
+                <p className="text-sm whitespace-pre-wrap">{vital.notes}</p>
             )}
         </div>
     );
@@ -226,6 +233,7 @@ function VitalSummary({ vital }: { vital: VitalRecord }) {
 export default function ConsultationShow({
     visit,
     currentVitals,
+    laboratoryResults,
     currentConsultation,
     visitHistory,
     canRecordConsultation,
@@ -237,6 +245,7 @@ export default function ConsultationShow({
 }: {
     visit: Visit;
     currentVitals: VitalRecord[];
+    laboratoryResults: ApprovedLaboratoryResult[];
     currentConsultation: CurrentConsultation | null;
     visitHistory: HistoryVisit[];
     canRecordConsultation: boolean;
@@ -307,19 +316,13 @@ export default function ConsultationShow({
 
     function submitPrescription(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
-        prescriptionForm.post(
-            PrescriptionController.store.url(visit.id),
-            {
-                onSuccess: () => {
-                    prescriptionForm.reset();
-                    setPrescriptionSource(defaultPrescriptionSource);
-                    prescriptionForm.setData(
-                        'source',
-                        defaultPrescriptionSource,
-                    );
-                },
+        prescriptionForm.post(PrescriptionController.store.url(visit.id), {
+            onSuccess: () => {
+                prescriptionForm.reset();
+                setPrescriptionSource(defaultPrescriptionSource);
+                prescriptionForm.setData('source', defaultPrescriptionSource);
             },
-        );
+        });
     }
 
     function updateDiagnosis(
@@ -389,6 +392,63 @@ export default function ConsultationShow({
 
                 <Card>
                     <CardHeader>
+                        <CardTitle>Approved laboratory results</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                        {laboratoryResults.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">
+                                No approved laboratory results are available for
+                                this visit.
+                            </p>
+                        ) : (
+                            laboratoryResults.map((result) => (
+                                <div
+                                    key={result.id}
+                                    className="grid gap-2 rounded-md border p-4"
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <h3 className="font-medium">
+                                                {result.test_name}
+                                            </h3>
+                                            <p className="text-sm text-muted-foreground">
+                                                {result.component_name}
+                                                {result.unit
+                                                    ? ` · ${result.unit}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                        <Badge>Approved</Badge>
+                                    </div>
+                                    <p className="whitespace-pre-wrap">
+                                        {result.value}
+                                    </p>
+                                    {result.reference_range && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Reference range:{' '}
+                                            {result.reference_range}
+                                        </p>
+                                    )}
+                                    {result.notes && (
+                                        <p className="text-sm whitespace-pre-wrap">
+                                            Notes: {result.notes}
+                                        </p>
+                                    )}
+                                    <p className="text-sm text-muted-foreground">
+                                        Approved by {result.approved_by}
+                                        {' · '}
+                                        {new Date(
+                                            result.approved_at,
+                                        ).toLocaleString()}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
                         <CardTitle>Previous visit history</CardTitle>
                     </CardHeader>
                     <CardContent className="grid gap-4">
@@ -432,7 +492,9 @@ export default function ConsultationShow({
                                                 )}
                                                 {consultation.history && (
                                                     <p className="whitespace-pre-wrap">
-                                                        <strong>History:</strong>{' '}
+                                                        <strong>
+                                                            History:
+                                                        </strong>{' '}
                                                         {consultation.history}
                                                     </p>
                                                 )}
@@ -489,14 +551,12 @@ export default function ConsultationShow({
                                         </div>
                                     )}
 
-                                    {historyVisit.vitals.map(
-                                        (vital, index) => (
-                                            <VitalSummary
-                                                key={`${vital.recorded_at}-${index}`}
-                                                vital={vital}
-                                            />
-                                        ),
-                                    )}
+                                    {historyVisit.vitals.map((vital, index) => (
+                                        <VitalSummary
+                                            key={`${vital.recorded_at}-${index}`}
+                                            vital={vital}
+                                        />
+                                    ))}
                                 </section>
                             ))
                         )}
@@ -548,7 +608,9 @@ export default function ConsultationShow({
                                 )}
                                 {currentConsultation.diagnoses.length > 0 && (
                                     <div className="grid gap-2">
-                                        <h3 className="font-medium">Diagnoses</h3>
+                                        <h3 className="font-medium">
+                                            Diagnoses
+                                        </h3>
                                         {currentConsultation.diagnoses.map(
                                             (diagnosis, index) => (
                                                 <p
@@ -594,7 +656,10 @@ export default function ConsultationShow({
 
                                 {(
                                     [
-                                        ['history', 'History of present illness'],
+                                        [
+                                            'history',
+                                            'History of present illness',
+                                        ],
                                         ['examination', 'Examination'],
                                         ['assessment', 'Assessment'],
                                         ['plan', 'Plan'],
@@ -755,7 +820,10 @@ export default function ConsultationShow({
                                                         form.setData(
                                                             'diagnoses',
                                                             form.data.diagnoses.filter(
-                                                                (_, diagnosisIndex) =>
+                                                                (
+                                                                    _,
+                                                                    diagnosisIndex,
+                                                                ) =>
                                                                     diagnosisIndex !==
                                                                     index,
                                                             ),
@@ -806,9 +874,7 @@ export default function ConsultationShow({
                                     className="grid gap-4"
                                 >
                                     <div className="grid gap-2">
-                                        <Label htmlFor="service_id">
-                                            Test
-                                        </Label>
+                                        <Label htmlFor="service_id">Test</Label>
                                         <select
                                             id="service_id"
                                             value={orderForm.data.service_id}
@@ -836,7 +902,9 @@ export default function ConsultationShow({
                                             )}
                                         </select>
                                         <InputError
-                                            message={orderForm.errors.service_id}
+                                            message={
+                                                orderForm.errors.service_id
+                                            }
                                         />
                                     </div>
                                     <div className="grid gap-2">
@@ -845,7 +913,9 @@ export default function ConsultationShow({
                                         </Label>
                                         <textarea
                                             id="clinical_notes"
-                                            value={orderForm.data.clinical_notes}
+                                            value={
+                                                orderForm.data.clinical_notes
+                                            }
                                             onChange={(event) =>
                                                 orderForm.setData(
                                                     'clinical_notes',
@@ -959,21 +1029,23 @@ export default function ConsultationShow({
                                             <option value="">
                                                 Select medicine
                                             </option>
-                                            {availableProducts.map((product) => (
-                                                <option
-                                                    key={product.id}
-                                                    value={product.id}
-                                                >
-                                                    {product.name}
-                                                    {product.strength
-                                                        ? ` · ${product.strength}`
-                                                        : ''}
-                                                    {product.dosage_form
-                                                        ? ` · ${product.dosage_form}`
-                                                        : ''}
-                                                    {` · ${product.available_quantity} ${product.unit}`}
-                                                </option>
-                                            ))}
+                                            {availableProducts.map(
+                                                (product) => (
+                                                    <option
+                                                        key={product.id}
+                                                        value={product.id}
+                                                    >
+                                                        {product.name}
+                                                        {product.strength
+                                                            ? ` · ${product.strength}`
+                                                            : ''}
+                                                        {product.dosage_form
+                                                            ? ` · ${product.dosage_form}`
+                                                            : ''}
+                                                        {` · ${product.available_quantity} ${product.unit}`}
+                                                    </option>
+                                                ),
+                                            )}
                                         </select>
                                         <InputError
                                             message={
@@ -1024,10 +1096,7 @@ export default function ConsultationShow({
                                             ['duration', 'Duration'],
                                         ] as const
                                     ).map(([field, label]) => (
-                                        <div
-                                            key={field}
-                                            className="grid gap-2"
-                                        >
+                                        <div key={field} className="grid gap-2">
                                             <Label
                                                 htmlFor={`prescription_${field}`}
                                             >
@@ -1188,7 +1257,8 @@ export default function ConsultationShow({
                                                             },
                                                         )}
                                                     >
-                                                        Print external prescription
+                                                        Print external
+                                                        prescription
                                                     </Link>
                                                 </Button>
                                             )}

@@ -6,6 +6,7 @@ use App\Actions\Consultations\RecordConsultation;
 use App\Http\Requests\StoreConsultationRequest;
 use App\Models\Consultation;
 use App\Models\Diagnosis;
+use App\Models\Order;
 use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\QueueEntry;
@@ -98,6 +99,41 @@ class ConsultationController extends Controller
             ->orderByDesc('recorded_at')
             ->orderByDesc('id')
             ->first();
+
+        $laboratoryResults = Order::query()
+            ->where('facility_id', $request->user()->facility_id)
+            ->where('branch_id', $branchId)
+            ->where('visit_id', $visit->id)
+            ->where('status', 'completed')
+            ->whereHas('labResults', fn (Builder $query): Builder => $query->whereNotNull('approved_at'))
+            ->with([
+                'service:id,facility_id,name',
+                'labResults' => fn (Builder $query): Builder => $query
+                    ->whereNotNull('approved_at')
+                    ->with([
+                        'testComponent:id,facility_id,service_id,name,unit,reference_range',
+                        'approvedBy:id,name',
+                    ])
+                    ->orderBy('approved_at')
+                    ->orderBy('id'),
+            ])
+            ->orderBy('ordered_at')
+            ->orderBy('id')
+            ->get()
+            ->flatMap(fn (Order $order): array => $order->labResults
+                ->map(fn ($result): array => [
+                    'id' => $result->id,
+                    'test_name' => $order->service->name,
+                    'component_name' => $result->testComponent->name,
+                    'value' => $result->result_value,
+                    'unit' => $result->testComponent->unit,
+                    'reference_range' => $result->testComponent->reference_range,
+                    'notes' => $result->notes,
+                    'approved_by' => $result->approvedBy->name,
+                    'approved_at' => $result->approved_at->toIso8601String(),
+                ])
+                ->all())
+            ->values();
 
         $canPrescribe = $queueEntry->status === 'consulted'
             && $request->user()->can('prescriptions.create', $visit);
@@ -204,6 +240,7 @@ class ConsultationController extends Controller
                 ],
             ],
             'currentVitals' => $currentVitals,
+            'laboratoryResults' => $laboratoryResults,
             'currentConsultation' => $currentConsultation === null ? null : [
                 'chief_complaint' => $currentConsultation->chief_complaint,
                 'history' => $currentConsultation->history,

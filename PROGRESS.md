@@ -30,10 +30,10 @@
 - [x] Prescribe action and prescription form
 
 ## Phase 4: laboratory
-- [ ] Migrations: test_components, lab_results
-- [ ] Lab request list and sample collection
-- [ ] EnterResult action and result form
-- [ ] ApproveResults action and return to the doctor
+- [x] Migrations: test_components, lab_results
+- [x] Lab request list and sample collection
+- [x] EnterResult action and result form
+- [x] ApproveResults action and return to the doctor
 
 ## Phase 5: billing
 - [ ] Migrations: invoices, invoice_items, payments, exchange_rates
@@ -58,6 +58,7 @@
 
 ## Decisions and notes
 - Phase 2 reception and queue acceptance checklist: docs/PHASE-2-RECEPTION-QUEUE.md
+- Phase 4 laboratory workflow and acceptance instructions: docs/PHASE-4-LABORATORY.md
 - Phase 3 schema migration was applied and its Pest test passed. Inventory is intentionally left empty; no sample stock is seeded.
 - Phase 2 schema migration is applied; Patient/Visit models, registration and queue actions, charge handling, and reception/queue pages are implemented. Keep the remaining Phase 2 boxes unchecked until local acceptance is confirmed.
 - Final MySQL inspection could not connect because the local MySQL service was unavailable. Pest was not run against `clinic` because the feature suite uses `RefreshDatabase`.

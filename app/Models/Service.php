@@ -37,4 +37,9 @@ class Service extends Model
     {
         return $this->hasMany(Charge::class);
     }
+
+    public function testComponents(): HasMany
+    {
+        return $this->hasMany(TestComponent::class);
+    }
 }

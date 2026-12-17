@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -22,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property string $status
  * @property string|null $clinical_notes
  * @property Carbon $ordered_at
+ * @property string|null $sample_collected_by
+ * @property Carbon|null $sample_collected_at
  */
 #[Fillable([
     'facility_id',
@@ -33,6 +36,8 @@ use Illuminate\Support\Carbon;
     'status',
     'clinical_notes',
     'ordered_at',
+    'sample_collected_by',
+    'sample_collected_at',
 ])]
 class Order extends Model
 {
@@ -48,6 +53,7 @@ class Order extends Model
     {
         return [
             'ordered_at' => 'datetime',
+            'sample_collected_at' => 'datetime',
         ];
     }
 
@@ -74,5 +80,15 @@ class Order extends Model
     public function orderedBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'ordered_by');
+    }
+
+    public function sampleCollector(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'sample_collected_by');
+    }
+
+    public function labResults(): HasMany
+    {
+        return $this->hasMany(LabResult::class);
     }
 }

@@ -1,6 +1,7 @@
-import { Link } from '@inertiajs/react';
+import { Link, usePage } from '@inertiajs/react';
 import {
     BookOpen,
+    ClipboardList,
     FolderGit2,
     LayoutGrid,
     ListOrdered,
@@ -20,6 +21,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as laboratoryIndex } from '@/routes/laboratory';
 import { index as patientsIndex } from '@/routes/patients';
 import { index as queueIndex } from '@/routes/queue';
 import { index as usersIndex } from '@/routes/users';
@@ -62,6 +64,18 @@ const footerNavItems: NavItem[] = [
 ];
 
 export function AppSidebar() {
+    const { auth } = usePage().props;
+    const navItems = auth.canViewLaboratory
+        ? [
+              ...mainNavItems,
+              {
+                  title: 'Laboratory',
+                  href: laboratoryIndex(),
+                  icon: ClipboardList,
+              },
+          ]
+        : mainNavItems;
+
     return (
         <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader>
@@ -77,7 +91,7 @@ export function AppSidebar() {
             </SidebarHeader>
 
             <SidebarContent>
-                <NavMain items={mainNavItems} />
+                <NavMain items={navItems} />
             </SidebarContent>
 
             <SidebarFooter>
