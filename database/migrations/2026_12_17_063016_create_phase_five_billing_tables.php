@@ -89,7 +89,10 @@ return new class extends Migration
                 ->on('users')
                 ->restrictOnDelete();
             $table->unique(['facility_id', 'id']);
-            $table->unique(['facility_id', 'from_currency', 'to_currency', 'effective_at']);
+            $table->unique(
+                ['facility_id', 'from_currency', 'to_currency', 'effective_at'],
+                'exchange_rates_currency_pair_effective_unique'
+            );
         });
 
         Schema::create('payments', function (Blueprint $table) {

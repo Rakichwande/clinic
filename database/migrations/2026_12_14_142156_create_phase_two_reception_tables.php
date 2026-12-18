@@ -11,12 +11,6 @@ return new class extends Migration
      */
     public function up(): void
     {
-        if (! Schema::hasIndex('branches', ['facility_id', 'id'], 'unique')) {
-            Schema::table('branches', function (Blueprint $table) {
-                $table->unique(['facility_id', 'id']);
-            });
-        }
-
         if (! Schema::hasTable('patients')) {
             Schema::create('patients', function (Blueprint $table) {
                 $table->uuid('id')->primary();
@@ -216,6 +210,7 @@ return new class extends Migration
                 ->references(['facility_id', 'id'])
                 ->on('payers')
                 ->restrictOnDelete();
+            $table->unique(['facility_id', 'id']);
             $table->unique(['facility_id', 'charge_source_type', 'charge_source_id']);
             $table->index(['facility_id', 'visit_id', 'status']);
         });
@@ -233,11 +228,5 @@ return new class extends Migration
         Schema::dropIfExists('services');
         Schema::dropIfExists('payers');
         Schema::dropIfExists('patients');
-
-        if (Schema::hasIndex('branches', ['facility_id', 'id'], 'unique')) {
-            Schema::table('branches', function (Blueprint $table) {
-                $table->dropUnique(['facility_id', 'id']);
-            });
-        }
     }
 };

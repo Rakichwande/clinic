@@ -95,9 +95,14 @@ class InteractiveDemoSeeder extends Seeder
         }
 
         $isTestingInMemory = app()->environment('testing') && $database === ':memory:';
+        $isLocalClinicDatabase = app()->environment('local')
+            && in_array($driver, ['mysql', 'mariadb'], true)
+            && is_string($database)
+            && strcasecmp($database, 'clinic') === 0;
 
         if (
             ! $isTestingInMemory
+            && ! $isLocalClinicDatabase
             && (! is_string($database) || preg_match(self::DEMO_DATABASE_PATTERN, $database) !== 1)
         ) {
             throw new RuntimeException(
@@ -108,35 +113,35 @@ class InteractiveDemoSeeder extends Seeder
 
     private function seedDemoRecords(Facility $facility, Branch $branch, User $actor): void
     {
-        $cashPayer = $this->seedPayer($facility, 'DEMO-CASH', 'DEMO ONLY - Cash payer', 'cash');
-        $sponsorPayer = $this->seedPayer($facility, 'DEMO-SPONSOR', 'DEMO ONLY - Sponsor payer', 'sponsor');
+        $cashPayer = $this->seedPayer($facility, 'DEMO-CASH', 'Walk-in cash', 'cash');
+        $sponsorPayer = $this->seedPayer($facility, 'DEMO-SPONSOR', 'Community Health Programme', 'sponsor');
         $consultationService = $this->seedService(
             $facility,
             'DEMO-CONSULT',
-            'DEMO ONLY - Consultation',
+            'Outpatient consultation',
             'consultation',
         );
         $laboratoryService = $this->seedService(
             $facility,
             'DEMO-LAB',
-            'DEMO ONLY - Training laboratory test',
+            'Malaria rapid diagnostic test (RDT)',
             'laboratory',
         );
 
-        foreach ([$consultationService, $laboratoryService] as $service) {
-            $this->seedPrice($facility, $service, null);
-            $this->seedPrice($facility, $service, $sponsorPayer);
-        }
+        $this->seedPrice($facility, $consultationService, null, '15000.00');
+        $this->seedPrice($facility, $consultationService, $sponsorPayer, '15000.00');
+        $this->seedPrice($facility, $laboratoryService, null, '8000.00');
+        $this->seedPrice($facility, $laboratoryService, $sponsorPayer, '8000.00');
 
         TestComponent::withoutGlobalScopes()->updateOrCreate(
             [
                 'facility_id' => $facility->id,
                 'service_id' => $laboratoryService->id,
-                'name' => 'DEMO ONLY - Training result field',
             ],
             [
+                'name' => 'Malaria antigen result',
                 'unit' => null,
-                'reference_range' => 'DEMO ONLY - not a clinical reference range',
+                'reference_range' => 'Negative',
                 'sort_order' => 1,
                 'is_active' => true,
             ],
@@ -151,7 +156,13 @@ class InteractiveDemoSeeder extends Seeder
             $consultationService,
             $request,
             'DEMO-0001',
-            'DEMO ONLY - Routine queue patient',
+            [
+                'name' => 'Ajak Nyandeng',
+                'sex' => 'female',
+                'date_of_birth' => today()->subYears(28)->subMonth()->toDateString(),
+                'age_years' => 28,
+                'address' => 'Munuki, Juba',
+            ],
             false,
         );
         $this->seedQueueCase(
@@ -161,7 +172,13 @@ class InteractiveDemoSeeder extends Seeder
             $consultationService,
             $request,
             'DEMO-0002',
-            'DEMO ONLY - Sponsored queue patient',
+            [
+                'name' => 'Deng Bol',
+                'sex' => 'male',
+                'date_of_birth' => today()->subYears(43)->subMonth()->toDateString(),
+                'age_years' => 43,
+                'address' => 'Kator, Juba',
+            ],
             false,
         );
         $this->seedQueueCase(
@@ -171,11 +188,17 @@ class InteractiveDemoSeeder extends Seeder
             $consultationService,
             $request,
             'DEMO-0003',
-            'DEMO ONLY - Emergency queue patient',
+            [
+                'name' => 'James Wani',
+                'sex' => 'male',
+                'date_of_birth' => today()->subYears(34)->subMonth()->toDateString(),
+                'age_years' => 34,
+                'address' => 'Gudele, Juba',
+            ],
             true,
         );
 
-        $this->seedTrainingStock($facility, $actor, $request);
+        $this->seedPharmacyStock($facility, $actor, $request);
     }
 
     private function seedPayer(
@@ -202,7 +225,7 @@ class InteractiveDemoSeeder extends Seeder
         );
     }
 
-    private function seedPrice(Facility $facility, Service $service, ?Payer $payer): void
+    private function seedPrice(Facility $facility, Service $service, ?Payer $payer, string $amount): void
     {
         $priceQuery = Price::withoutGlobalScopes()
             ->where('facility_id', $facility->id)
@@ -224,14 +247,17 @@ class InteractiveDemoSeeder extends Seeder
                 'service_id' => $service->id,
                 'payer_id' => $payer?->id,
                 'currency' => 'SSP',
-                'amount' => '1.00',
+                'amount' => $amount,
                 'effective_from' => '2020-01-01',
             ]);
         }
 
-        $price->update(['amount' => '1.00', 'effective_to' => null]);
+        $price->update(['amount' => $amount, 'effective_to' => null]);
     }
 
+    /**
+     * @param  array{name: string, sex: string, date_of_birth: string, age_years: int, address: string}  $patientData
+     */
     private function seedQueueCase(
         User $actor,
         Branch $branch,
@@ -239,7 +265,7 @@ class InteractiveDemoSeeder extends Seeder
         Service $consultationService,
         Request $request,
         string $patientNumber,
-        string $name,
+        array $patientData,
         bool $isEmergency,
     ): void {
         $patient = Patient::withoutGlobalScopes()->updateOrCreate(
@@ -249,14 +275,10 @@ class InteractiveDemoSeeder extends Seeder
             ],
             [
                 'branch_id' => $branch->id,
-                'name' => $name,
-                'sex' => null,
+                ...$patientData,
                 'national_id' => null,
-                'date_of_birth' => null,
-                'age_years' => null,
                 'age_estimated' => false,
                 'phone' => null,
-                'address' => 'DEMO ONLY',
             ],
         );
 
@@ -288,20 +310,31 @@ class InteractiveDemoSeeder extends Seeder
         $this->sendToQueue->handle($actor, $visit, $branch->id, $request);
     }
 
-    private function seedTrainingStock(Facility $facility, User $actor, Request $request): void
+    private function seedPharmacyStock(Facility $facility, User $actor, Request $request): void
     {
-        $product = Product::withoutGlobalScopes()->updateOrCreate(
-            ['facility_id' => $facility->id, 'code' => 'DEMO-TRAINING-SUPPLY'],
-            [
-                'name' => 'DEMO ONLY - Training item, not medicine',
-                'generic_name' => null,
-                'dosage_form' => null,
-                'strength' => null,
-                'unit' => 'pack',
-                'reorder_level' => '10.000',
-                'is_active' => true,
-            ],
-        );
+        $product = Product::withoutGlobalScopes()
+            ->where('facility_id', $facility->id)
+            ->whereIn('code', ['DEMO-PARA-500', 'DEMO-TRAINING-SUPPLY'])
+            ->first();
+        $productAttributes = [
+            'code' => 'DEMO-PARA-500',
+            'name' => 'Paracetamol 500 mg tablets',
+            'generic_name' => 'Paracetamol',
+            'dosage_form' => 'tablet',
+            'strength' => '500 mg',
+            'unit' => 'tablet',
+            'reorder_level' => '50.000',
+            'is_active' => true,
+        ];
+
+        if ($product === null) {
+            $product = Product::withoutGlobalScopes()->create([
+                'facility_id' => $facility->id,
+                ...$productAttributes,
+            ]);
+        } else {
+            $product->update($productAttributes);
+        }
 
         foreach ([
             [
@@ -330,7 +363,7 @@ class InteractiveDemoSeeder extends Seeder
                 [
                     'product_id' => $product->id,
                     ...$batchData,
-                    'reason' => 'DEMO ONLY - training alert data, not for clinical use.',
+                    'reason' => 'Demo opening stock for pharmacy expiry monitoring.',
                 ],
                 $request,
             );

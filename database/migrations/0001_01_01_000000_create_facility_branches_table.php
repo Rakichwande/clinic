@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->timestamps();
 
+            $table->unique(['facility_id', 'id']);
             $table->unique(['facility_id', 'code']);
         });
     }

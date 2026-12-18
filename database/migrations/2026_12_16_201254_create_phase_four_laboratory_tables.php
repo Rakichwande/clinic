@@ -29,7 +29,10 @@ return new class extends Migration
                     ->restrictOnDelete();
                 $table->unique(['facility_id', 'id']);
                 $table->unique(['facility_id', 'service_id', 'name']);
-                $table->index(['facility_id', 'service_id', 'is_active', 'sort_order']);
+                $table->index(
+                    ['facility_id', 'service_id', 'is_active', 'sort_order'],
+                    'test_components_service_active_sort_idx'
+                );
             });
         }
 

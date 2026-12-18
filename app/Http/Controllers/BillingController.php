@@ -20,6 +20,7 @@ use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\Visit;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -69,7 +70,10 @@ class BillingController extends Controller
             ->with([
                 'patient:id,facility_id,patient_number,name',
                 'payer:id,facility_id,name,type',
-                'charges' => fn (Builder $query): Builder => $this->constrainUnbilledCharges($query, $facilityId)
+                'charges' => fn (HasMany $query): Builder => $this->constrainUnbilledCharges(
+                    $query->getQuery(),
+                    $facilityId,
+                )
                     ->with('service:id,facility_id,name')
                     ->orderBy('charged_at')
                     ->orderBy('id'),
