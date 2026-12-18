@@ -14,8 +14,12 @@ check, not permission to use unverified software for real patient care.
   separate disposable test database is configured for it.
 - The Phase 1 demo seeder uses the shared password `1234`. Run it only in a
   local test database, never on a production database.
-- Do not invent clinical reference ranges, prices, medicine, stock, or sample
-  patient data. Have authorized clinic staff supply and verify configuration.
+- The interactive demo seeder runs only in local/testing environments, requires
+  a database name containing `demo` or `test`, and rejects remote MySQL hosts.
+- The seeded prices, patients, test component, and training stock are
+  placeholders for demonstration only. Never use them for clinical care or
+  copy them into the live clinic database. Have authorized clinic staff supply
+  and verify real configuration.
 - Keep `.env`, database backups, and patient data access-controlled.
 
 ## A. Start a local test installation
@@ -40,10 +44,19 @@ check, not permission to use unverified software for real patient care.
 
    The output should include `pdo_mysql`. If not, enable it in the active
    `php.ini` and restart the PHP process.
-4. Create an empty, disposable local MySQL database for manual acceptance.
-   Configure the local `.env` to use that database and confirm its name and
-   credentials before continuing. Do not point it at a live clinic database.
-5. On a new local installation only, generate the application key:
+4. Create an empty, disposable local MySQL database named `clinic_demo` for
+   manual acceptance. Configure `.env` with `APP_ENV=local`,
+   `DB_CONNECTION=mysql`, `DB_HOST=127.0.0.1`, and `DB_DATABASE=clinic_demo`.
+   Set the database credentials and confirm the database name before
+   continuing. Do not point it at a live or remote clinic database.
+5. After changing `.env`, clear Laravel's cached configuration:
+
+   ```powershell
+   php artisan config:clear
+   ```
+
+   This makes Artisan use the local demo database settings you just configured.
+6. On a new local installation only, generate the application key:
 
    ```powershell
    php artisan key:generate
@@ -51,7 +64,7 @@ check, not permission to use unverified software for real patient care.
 
    This writes `APP_KEY` to `.env`. Preserve the key for an existing database;
    do not generate a replacement for an installation you need to keep.
-6. From the project folder, apply any pending migrations:
+7. From the project folder, apply any pending migrations:
 
    ```powershell
    php artisan migrate --no-interaction
@@ -59,23 +72,39 @@ check, not permission to use unverified software for real patient care.
 
    This creates or updates tables in the database selected by `.env`. Stop if
    Artisan reports a connection, driver, or migration error.
-7. If this is a fresh local test database, add the Phase 1 demo accounts:
+8. Choose **one** demo seeder command:
 
-   ```powershell
-   php artisan db:seed --class=PhaseOneDemoSeeder
-   ```
+   - To seed only the Phase 1 access demo (facilities, branches, roles, and
+     demo users), run:
 
-   This creates demo facilities, branches, roles, and users for access testing.
-   The test logins and password are listed in
-   [Phase 1 acceptance](./PHASE-1-USER-ACCEPTANCE.md).
-8. Build the local frontend assets:
+     ```powershell
+     php artisan db:seed --class=PhaseOneDemoSeeder
+     ```
+
+   - For the full interactive demo, run:
+
+     ```powershell
+     php artisan db:seed --class=InteractiveDemoSeeder
+     ```
+
+     This command already runs `PhaseOneDemoSeeder`, then adds synthetic queue
+     patients, demo-only services/prices, laboratory configuration, and a
+     non-medicine training item for pharmacy alerts. So the full demo is **one
+     command running two seeder classes**. Prices are placeholders (`1 SSP`);
+     no clinical results or real medicines are seeded.
+
+   Run the full demo once in the fresh demo database; rerunning it will not
+   reset records that staff have already progressed through a workflow. The
+   test logins are in [Phase 1 acceptance](./PHASE-1-USER-ACCEPTANCE.md). Never
+   run either seeder on a production or remote database.
+9. Build the local frontend assets:
 
    ```powershell
    npm run build
    ```
 
    Expect the build to finish successfully and create/update `public\build`.
-9. For a local development run, start Laravel:
+10. For a local development run, start Laravel:
 
    ```powershell
    php artisan serve
@@ -96,10 +125,10 @@ and record pass/fail notes before moving to the next phase.
    users, roles, user creation/editing, password reset, and facility isolation.
    Do not reuse the demo credentials for real staff.
 2. **Phase 2 — reception and queue:** Follow
-   [Phase 2 acceptance](./PHASE-2-RECEPTION-QUEUE.md). First configure test
-   facilities, payers, an active consultation service, and a current test price.
-   Check patient search/registration, visit creation, charges, emergency
-   priority, queue ordering, permissions, and facility boundaries.
+   [Phase 2 acceptance](./PHASE-2-RECEPTION-QUEUE.md). The demo seeder provides
+   placeholder payers, services, prices, and queue patients in the demo
+   facility. Check patient search/registration, visit creation, charges,
+   emergency priority, queue ordering, permissions, and facility boundaries.
 3. **Phase 3 — triage and consultation:** Follow
    [Phase 3 acceptance](./PHASE-3-TRIAGE-CONSULTATION.md). Check vitals,
    consultation history and notes, diagnoses, test orders, and stocked or
