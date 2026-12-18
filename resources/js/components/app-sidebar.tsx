@@ -5,6 +5,7 @@ import {
     FolderGit2,
     LayoutGrid,
     ListOrdered,
+    Receipt,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -21,6 +22,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
+import { index as billingIndex } from '@/routes/billing';
 import { index as laboratoryIndex } from '@/routes/laboratory';
 import { index as patientsIndex } from '@/routes/patients';
 import { index as queueIndex } from '@/routes/queue';
@@ -65,16 +67,27 @@ const footerNavItems: NavItem[] = [
 
 export function AppSidebar() {
     const { auth } = usePage().props;
-    const navItems = auth.canViewLaboratory
-        ? [
-              ...mainNavItems,
-              {
-                  title: 'Laboratory',
-                  href: laboratoryIndex(),
-                  icon: ClipboardList,
-              },
-          ]
-        : mainNavItems;
+    const navItems = [
+        ...mainNavItems,
+        ...(auth.canViewBilling
+            ? [
+                  {
+                      title: 'Billing',
+                      href: billingIndex(),
+                      icon: Receipt,
+                  },
+              ]
+            : []),
+        ...(auth.canViewLaboratory
+            ? [
+                  {
+                      title: 'Laboratory',
+                      href: laboratoryIndex(),
+                      icon: ClipboardList,
+                  },
+              ]
+            : []),
+    ];
 
     return (
         <Sidebar collapsible="icon" variant="inset">

@@ -16,4 +16,5 @@ export type User = {
 export type Auth = {
     user: User;
     canViewLaboratory: boolean;
+    canViewBilling: boolean;
 };

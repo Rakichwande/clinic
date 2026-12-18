@@ -28,6 +28,7 @@ type TestComponent = {
 type LaboratoryOrder = {
     id: string;
     status: 'ordered' | 'sample_collected';
+    payment_status: 'paid' | 'unpaid' | 'exempt' | 'emergency';
     ordered_at: string;
     ordered_by: string;
     sample_collected_at: string | null;
@@ -101,17 +102,47 @@ export default function LaboratoryIndex({
                                                 {order.service.name}
                                             </p>
                                         </div>
-                                        <Badge
-                                            variant={
-                                                order.status === 'ordered'
-                                                    ? 'secondary'
-                                                    : 'default'
-                                            }
-                                        >
-                                            {order.status === 'ordered'
-                                                ? 'Awaiting sample'
-                                                : 'Sample collected'}
-                                        </Badge>
+                                        <div className="flex flex-wrap justify-end gap-2">
+                                            <Badge
+                                                variant={
+                                                    order.status === 'ordered'
+                                                        ? 'secondary'
+                                                        : 'default'
+                                                }
+                                            >
+                                                {order.status === 'ordered'
+                                                    ? 'Awaiting sample'
+                                                    : 'Sample collected'}
+                                            </Badge>
+                                            {order.status === 'ordered' &&
+                                                order.payment_status ===
+                                                    'unpaid' && (
+                                                    <Badge variant="destructive">
+                                                        Payment required
+                                                    </Badge>
+                                                )}
+                                            {order.status === 'ordered' &&
+                                                order.payment_status ===
+                                                    'paid' && (
+                                                    <Badge variant="default">
+                                                        Paid
+                                                    </Badge>
+                                                )}
+                                            {order.status === 'ordered' &&
+                                                order.payment_status ===
+                                                    'emergency' && (
+                                                    <Badge variant="outline">
+                                                        Emergency exemption
+                                                    </Badge>
+                                                )}
+                                            {order.status === 'ordered' &&
+                                                order.payment_status ===
+                                                    'exempt' && (
+                                                    <Badge variant="outline">
+                                                        Sponsor
+                                                    </Badge>
+                                                )}
+                                        </div>
                                     </div>
                                 </CardHeader>
                                 <CardContent className="grid gap-3">
@@ -136,31 +167,43 @@ export default function LaboratoryIndex({
 
                                     {order.status === 'ordered' &&
                                         (canCollectSamples ? (
-                                            <Form
-                                                {...LaboratoryController.collectSample.form(
-                                                    order.id,
-                                                )}
-                                                className="grid justify-items-start gap-2"
-                                            >
-                                                {({ errors, processing }) => (
-                                                    <>
-                                                        <InputError
-                                                            message={
-                                                                errors.order
-                                                            }
-                                                        />
-                                                        <Button
-                                                            disabled={
-                                                                processing
-                                                            }
-                                                        >
-                                                            {processing
-                                                                ? 'Recording…'
-                                                                : 'Record sample collected'}
-                                                        </Button>
-                                                    </>
-                                                )}
-                                            </Form>
+                                            order.payment_status ===
+                                            'unpaid' ? (
+                                                <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
+                                                    Sample collection is held
+                                                    until this cash test payment
+                                                    is recorded.
+                                                </p>
+                                            ) : (
+                                                <Form
+                                                    {...LaboratoryController.collectSample.form(
+                                                        order.id,
+                                                    )}
+                                                    className="grid justify-items-start gap-2"
+                                                >
+                                                    {({
+                                                        errors,
+                                                        processing,
+                                                    }) => (
+                                                        <>
+                                                            <InputError
+                                                                message={
+                                                                    errors.order
+                                                                }
+                                                            />
+                                                            <Button
+                                                                disabled={
+                                                                    processing
+                                                                }
+                                                            >
+                                                                {processing
+                                                                    ? 'Recording…'
+                                                                    : 'Record sample collected'}
+                                                            </Button>
+                                                        </>
+                                                    )}
+                                                </Form>
+                                            )
                                         ) : (
                                             <p className="text-sm text-muted-foreground">
                                                 You can view requests but do not

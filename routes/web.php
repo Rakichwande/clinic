@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\LaboratoryController;
@@ -53,6 +54,18 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.prescriptions.print');
     Route::post('visits/{visit}/charges', [ChargeController::class, 'store'])
         ->name('visits.charges.store');
+
+    Route::get('billing', [BillingController::class, 'index'])->name('billing.index');
+    Route::post('billing/visits/{visit}/invoices', [BillingController::class, 'createInvoice'])
+        ->name('billing.invoices.store');
+    Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'takePayment'])
+        ->name('billing.payments.store');
+    Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
+        ->name('billing.shifts.open');
+    Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])
+        ->name('billing.shifts.close');
+    Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
+        ->name('billing.payments.receipt');
 
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');

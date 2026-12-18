@@ -46,6 +46,8 @@ class LaboratoryController extends Controller
                 'labResults.approvedBy:id,name',
                 'orderedBy:id,name',
                 'sampleCollector:id,name',
+                'visit.payer:id,facility_id,name,type',
+                'visit.charges:id,facility_id,visit_id,charge_source_type,charge_source_id,status',
             ])
             ->orderBy('ordered_at')
             ->orderBy('id')
@@ -65,6 +67,16 @@ class LaboratoryController extends Controller
                 'service' => [
                     'name' => $order->service->name,
                 ],
+                'payment_status' => $order->visit->emergency
+                    ? 'emergency'
+                    : ($order->visit->payer === null || $order->visit->payer->type !== 'sponsor'
+                        ? ($order->visit->charges
+                            ->contains(fn ($charge): bool => $charge->charge_source_type === 'test_order'
+                                && $charge->charge_source_id === $order->id
+                                && $charge->status === 'paid')
+                            ? 'paid'
+                            : 'unpaid')
+                        : 'exempt'),
                 'components' => $order->service->testComponents
                     ->map(function (TestComponent $component) use ($order): array {
                         $result = $order->labResults
