@@ -56,6 +56,7 @@ class PhaseOneDemoSeeder extends Seeder
                     'billing.void_item',
                     'billing.shift.open',
                     'billing.shift.close',
+                    'pharmacy.view',
                 ],
                 'Viewer' => ['users.view'],
                 'Creator' => ['users.view', 'users.create'],
@@ -130,6 +131,7 @@ class PhaseOneDemoSeeder extends Seeder
                         'billing.void_item',
                         'billing.shift.open',
                         'billing.shift.close',
+                        'pharmacy.view',
                     ],
                 ],
             );

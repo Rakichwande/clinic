@@ -5,6 +5,7 @@ import {
     FolderGit2,
     LayoutGrid,
     ListOrdered,
+    Package,
     Receipt,
     Users,
 } from 'lucide-react';
@@ -25,6 +26,7 @@ import { dashboard } from '@/routes';
 import { index as billingIndex } from '@/routes/billing';
 import { index as laboratoryIndex } from '@/routes/laboratory';
 import { index as patientsIndex } from '@/routes/patients';
+import { index as pharmacyIndex } from '@/routes/pharmacy';
 import { index as queueIndex } from '@/routes/queue';
 import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
@@ -84,6 +86,15 @@ export function AppSidebar() {
                       title: 'Laboratory',
                       href: laboratoryIndex(),
                       icon: ClipboardList,
+                  },
+              ]
+            : []),
+        ...(auth.canViewPharmacy
+            ? [
+                  {
+                      title: 'Pharmacy',
+                      href: pharmacyIndex(),
+                      icon: Package,
                   },
               ]
             : []),

@@ -42,6 +42,7 @@ class HandleInertiaRequests extends Middleware
                 'user' => $request->user(),
                 'canViewLaboratory' => $request->user()?->can('laboratory.view') ?? false,
                 'canViewBilling' => $request->user()?->can('billing.view') ?? false,
+                'canViewPharmacy' => $request->user()?->can('pharmacy.view') ?? false,
             ],
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];

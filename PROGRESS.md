@@ -45,10 +45,10 @@
 
 
 ## Phase 6: pharmacy
-- [ ] Migration: stock_movements
-- [ ] ReceiveStock and AdjustStock actions
-- [ ] Dispense action
-- [ ] Pharmacy page with expiry and reorder alerts
+- [x] Migration: stock_movements
+- [x] ReceiveStock and AdjustStock actions
+- [x] Dispense action
+- [x] Pharmacy page with expiry and reorder alerts
 
 ## Phase 7: release
 - [ ] Local server setup guide with automatic start

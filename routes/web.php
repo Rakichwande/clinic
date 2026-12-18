@@ -6,6 +6,7 @@ use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
+use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
 use App\Http\Controllers\TriageController;
@@ -36,6 +37,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('consultations.index');
     Route::get('laboratory', [LaboratoryController::class, 'index'])
         ->name('laboratory.index');
+    Route::get('pharmacy', [PharmacyController::class, 'index'])
+        ->name('pharmacy.index');
     Route::post('laboratory/orders/{order}/sample', [LaboratoryController::class, 'collectSample'])
         ->name('laboratory.orders.collect-sample');
     Route::post('laboratory/orders/{order}/results', [LaboratoryController::class, 'storeResult'])
