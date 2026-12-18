@@ -61,6 +61,7 @@
 - Phase 2 reception and queue acceptance checklist: docs/PHASE-2-RECEPTION-QUEUE.md
 - Phase 4 laboratory workflow and acceptance instructions: docs/PHASE-4-LABORATORY.md
 - Phase 5 billing workflow and acceptance instructions: docs/PHASE-5-BILLING.md
+- Phase 6 pharmacy workflow and acceptance instructions: docs/PHASE-6-PHARMACY.md
 - Phase 3 schema migration was applied and its Pest test passed. Inventory is intentionally left empty; no sample stock is seeded.
 - Phase 2 schema migration is applied; Patient/Visit models, registration and queue actions, charge handling, and reception/queue pages are implemented. Keep the remaining Phase 2 boxes unchecked until local acceptance is confirmed.
 - Final MySQL inspection could not connect because the local MySQL service was unavailable. Pest was not run against `clinic` because the feature suite uses `RefreshDatabase`.
