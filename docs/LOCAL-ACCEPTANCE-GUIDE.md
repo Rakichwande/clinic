@@ -49,6 +49,11 @@ check, not permission to use unverified software for real patient care.
    `DB_CONNECTION=mysql`, `DB_HOST=127.0.0.1`, and `DB_DATABASE=clinic_demo`.
    Set the database credentials and confirm the database name before
    continuing. Do not point it at a live or remote clinic database.
+
+   Alternatively, the full interactive demo seeder allows a local SQLite
+   database named exactly `clinic`. Use this only when that database is
+   disposable and intended for synthetic demo records; those records are added
+   to the existing database.
 5. After changing `.env`, clear Laravel's cached configuration:
 
    ```powershell

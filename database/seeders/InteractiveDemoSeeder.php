@@ -96,7 +96,7 @@ class InteractiveDemoSeeder extends Seeder
 
         $isTestingInMemory = app()->environment('testing') && $database === ':memory:';
         $isLocalClinicDatabase = app()->environment('local')
-            && in_array($driver, ['mysql', 'mariadb'], true)
+            && in_array($driver, ['mysql', 'mariadb', 'sqlite'], true)
             && is_string($database)
             && strcasecmp($database, 'clinic') === 0;
 

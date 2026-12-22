@@ -1,0 +1,217 @@
+From 565525a60f5785c0120fa2da027bd48d955454b7 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 22 Dec 2026 08:53:10 +0300
+Subject: [PATCH] Set up Copilot context and separate the test database
+
+Co-Authored-By: Claude Sonnet 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01A2zcpdc5jP1gbD4CghXKSa
+---
+ .github/copilot-instructions.md               | 36 +++++++++++++++----
+ .github/instructions/laravel.instructions.md  |  9 +++++
+ .github/instructions/react.instructions.md    | 10 ++++++
+ .../{fix.prompt (3).md => fix.prompt.md}      |  0
+ .github/prompts/page.prompt.md                | 11 ++++++
+ ....prompt (1).md => phase1-access.prompt.md} |  0
+ ...ompt (3).md => phase2-reception.prompt.md} |  0
+ ...rompt (3).md => phase3-clinical.prompt.md} |  0
+ ...lab.prompt (3).md => phase4-lab.prompt.md} |  0
+ ...prompt (3).md => phase5-billing.prompt.md} |  0
+ ...rompt (3).md => phase6-pharmacy.prompt.md} |  0
+ ...prompt (2).md => phase7-release.prompt.md} |  0
+ ...{review.prompt (3).md => review.prompt.md} |  0
+ HOW-TO-USE.md                                 |  6 +++-
+ docs/DESIGN.md                                | 11 ++++++
+ phpunit.xml                                   |  2 +-
+ 16 files changed, 76 insertions(+), 9 deletions(-)
+ create mode 100644 .github/instructions/laravel.instructions.md
+ create mode 100644 .github/instructions/react.instructions.md
+ rename .github/prompts/{fix.prompt (3).md => fix.prompt.md} (100%)
+ create mode 100644 .github/prompts/page.prompt.md
+ rename .github/prompts/{phase1-access.prompt (1).md => phase1-access.prompt.md} (100%)
+ rename .github/prompts/{phase2-reception.prompt (3).md => phase2-reception.prompt.md} (100%)
+ rename .github/prompts/{phase3-clinical.prompt (3).md => phase3-clinical.prompt.md} (100%)
+ rename .github/prompts/{phase4-lab.prompt (3).md => phase4-lab.prompt.md} (100%)
+ rename .github/prompts/{phase5-billing.prompt (3).md => phase5-billing.prompt.md} (100%)
+ rename .github/prompts/{phase6-pharmacy.prompt (3).md => phase6-pharmacy.prompt.md} (100%)
+ rename .github/prompts/{phase7-release.prompt (2).md => phase7-release.prompt.md} (100%)
+ rename .github/prompts/{review.prompt (3).md => review.prompt.md} (100%)
+ create mode 100644 docs/DESIGN.md
+
+diff --git a/.github/copilot-instructions.md b/.github/copilot-instructions.md
+index 8b353a3..f2727c1 100644
+--- a/.github/copilot-instructions.md
++++ b/.github/copilot-instructions.md
+@@ -1,8 +1,30 @@
+ Clinic system for South Sudan. Runs offline on a local server.
+-Laravel, Inertia + React, MySQL, Pest.
+-Use standard Laravel folders with module subfolders, e.g. app/Actions/Billing.
+-Thin controllers, Form Requests, Policies, business rules in Actions.
+-Every facility record has facility_id. UUID keys.
+-Money and stock changes use DB transactions. Never delete bills.
+-No CDN assets.
+-Answer briefly. Show only changed code. Do not add unrequested features.
++Laravel 13, Inertia 3 + React 19 + TypeScript, Tailwind 4, MySQL, Pest 4.
++
++## Where things are
++- Routes: routes/web.php
++- Business rules: app/Actions/<Module> (Billing, Pharmacy, Laboratory, ...)
++- Controllers: app/Http/Controllers; validation: app/Http/Requests
++- Pages: resources/js/pages/<module>; shared components: resources/js/components
++- Patient flow: docs/FLOW.md; progress: PROGRESS.md; design: docs/DESIGN.md
++
++## Rules
++- Thin controllers. Form Requests, Policies, business rules in Actions.
++- UUID keys. Every facility record has facility_id; filter by it, above all after withoutGlobalScopes().
++- The current branch is session('branch_id').
++- Check permissions on the server with dotted abilities, e.g. queue.view.
++- Money and stock changes use DB transactions and row locks. Never delete bills.
++- Audit sensitive changes with RecordAuditEvent.
++- No CDN assets or external requests.
++- Never edit generated files: resources/js/actions, routes, wayfinder.
++
++## Commands
++- Run app: composer run dev
++- One test: php artisan test --filter=Name (uses the clinic_test database)
++- Format and lint: composer lint ; npm run check:fix
++- Types: composer types:check ; npm run types:check
++
++## How to work
++- Read only the files the task needs. Do not scan the whole project.
++- Do one task. Do not add unrequested features or packages.
++- Answer briefly. Show only changed code.
+diff --git a/.github/instructions/laravel.instructions.md b/.github/instructions/laravel.instructions.md
+new file mode 100644
+index 0000000..7274f90
+--- /dev/null
++++ b/.github/instructions/laravel.instructions.md
+@@ -0,0 +1,9 @@
++---
++applyTo: "app/**/*.php,routes/**/*.php,database/**/*.php,tests/**/*.php"
++---
++- Validate in a Form Request and authorize there or in the controller.
++- Put writes in an Action with a handle() method; wrap related writes in DB::transaction.
++- Money is compared in minor units (see app/Actions/Billing/BillingAmount.php), never floats.
++- Send pages only the fields they use; eager load to avoid N+1 queries.
++- Add a Pest feature test for new behaviour, including another facility being refused.
++- New schema changes go in a new migration.
+diff --git a/.github/instructions/react.instructions.md b/.github/instructions/react.instructions.md
+new file mode 100644
+index 0000000..19758dc
+--- /dev/null
++++ b/.github/instructions/react.instructions.md
+@@ -0,0 +1,10 @@
++---
++applyTo: "resources/js/**/*.tsx,resources/js/**/*.ts,resources/css/**/*.css"
++---
++- Follow docs/DESIGN.md.
++- Reuse resources/js/components/ui before writing a new component. Icons: lucide-react.
++- The layout is applied in resources/js/app.tsx; do not wrap a page in AppLayout.
++- Forms use Inertia <Form> with Wayfinder actions from @/actions; links use @/routes. No hardcoded URLs.
++- Show validation errors with InputError. Disable submit buttons while processing.
++- Every list needs an empty state. Layouts must work on a phone and a desktop.
++- Keep page files under about 300 lines; move sections into resources/js/components/<module>.
+diff --git a/.github/prompts/fix.prompt (3).md b/.github/prompts/fix.prompt.md
+similarity index 100%
+rename from .github/prompts/fix.prompt (3).md
+rename to .github/prompts/fix.prompt.md
+diff --git a/.github/prompts/page.prompt.md b/.github/prompts/page.prompt.md
+new file mode 100644
+index 0000000..1d6fbc4
+--- /dev/null
++++ b/.github/prompts/page.prompt.md
+@@ -0,0 +1,11 @@
++---
++description: Restyle or build one page from a screenshot or description
++agent: agent
++---
++Change only the page I name. Follow [DESIGN.md](../../docs/DESIGN.md).
++1. List in a few lines the files you will change.
++2. Keep existing props, routes, permissions and form fields unless I say otherwise.
++3. Copy the layout and style from my screenshot, not its sample data or branding.
++4. Move large sections into resources/js/components/<module>.
++5. Run npm run check:fix and npm run types:check, and fix what you caused.
++6. Tell me what to open and what I should see.
+diff --git a/.github/prompts/phase1-access.prompt (1).md b/.github/prompts/phase1-access.prompt.md
+similarity index 100%
+rename from .github/prompts/phase1-access.prompt (1).md
+rename to .github/prompts/phase1-access.prompt.md
+diff --git a/.github/prompts/phase2-reception.prompt (3).md b/.github/prompts/phase2-reception.prompt.md
+similarity index 100%
+rename from .github/prompts/phase2-reception.prompt (3).md
+rename to .github/prompts/phase2-reception.prompt.md
+diff --git a/.github/prompts/phase3-clinical.prompt (3).md b/.github/prompts/phase3-clinical.prompt.md
+similarity index 100%
+rename from .github/prompts/phase3-clinical.prompt (3).md
+rename to .github/prompts/phase3-clinical.prompt.md
+diff --git a/.github/prompts/phase4-lab.prompt (3).md b/.github/prompts/phase4-lab.prompt.md
+similarity index 100%
+rename from .github/prompts/phase4-lab.prompt (3).md
+rename to .github/prompts/phase4-lab.prompt.md
+diff --git a/.github/prompts/phase5-billing.prompt (3).md b/.github/prompts/phase5-billing.prompt.md
+similarity index 100%
+rename from .github/prompts/phase5-billing.prompt (3).md
+rename to .github/prompts/phase5-billing.prompt.md
+diff --git a/.github/prompts/phase6-pharmacy.prompt (3).md b/.github/prompts/phase6-pharmacy.prompt.md
+similarity index 100%
+rename from .github/prompts/phase6-pharmacy.prompt (3).md
+rename to .github/prompts/phase6-pharmacy.prompt.md
+diff --git a/.github/prompts/phase7-release.prompt (2).md b/.github/prompts/phase7-release.prompt.md
+similarity index 100%
+rename from .github/prompts/phase7-release.prompt (2).md
+rename to .github/prompts/phase7-release.prompt.md
+diff --git a/.github/prompts/review.prompt (3).md b/.github/prompts/review.prompt.md
+similarity index 100%
+rename from .github/prompts/review.prompt (3).md
+rename to .github/prompts/review.prompt.md
+diff --git a/HOW-TO-USE.md b/HOW-TO-USE.md
+index d16a230..d64f5b1 100644
+--- a/HOW-TO-USE.md
++++ b/HOW-TO-USE.md
+@@ -1,5 +1,5 @@
+ # How to use this pack
+-1. Create the Laravel project first (React starter kit, Pest, PostgreSQL) and commit it.
++1. Create the Laravel project first (React starter kit, Pest, MySQL) and commit it.
+ 2. Copy these files into the project folder. Keep the .github folder (it may be hidden). If a file
+    already exists, such as copilot-instructions.md, add this content to it instead of replacing it.
+ 3. Open the project folder in VS Code and sign in to Copilot.
+@@ -11,3 +11,7 @@ # How to use this pack
+ Stuck? Use /fix, or bring the error and the file to another AI. Use /review before finishing a phase.
+ Low on allowance? Stop using chat and write code with completions, following the task in PROGRESS.md.
+ If the / commands do not appear, attach the prompt file to the chat by hand.
++
++## Before running tests
++Create an empty MySQL database once: `CREATE DATABASE clinic_test;`
++Tests erase it on every run. Keep real or demo data elsewhere.
+diff --git a/docs/DESIGN.md b/docs/DESIGN.md
+new file mode 100644
+index 0000000..bbca609
+--- /dev/null
++++ b/docs/DESIGN.md
+@@ -0,0 +1,11 @@
++# Design
++
++Current look (colour values live in resources/css/app.css). Update this file when a new design is agreed.
++
++- Colours: use theme classes (bg-background, bg-card, text-muted-foreground, bg-primary, text-destructive, border). No hex values in pages.
++- Font: Instrument Sans. Weights 400, 500, 600.
++- Corners: the --radius variable (0.625rem).
++- Page: `grid gap-6`; header with title (`text-2xl font-semibold`), one muted line, actions on the right that wrap.
++- Components: Card, Button, Badge, Input, Label, Select from components/ui.
++- Emergencies and errors must be clear by text or icon, not colour alone.
++- Support light and dark mode.
+diff --git a/phpunit.xml b/phpunit.xml
+index f6f2925..de57e72 100644
+--- a/phpunit.xml
++++ b/phpunit.xml
+@@ -24,7 +24,7 @@
+         <env name="BROADCAST_CONNECTION" value="null"/>
+         <env name="CACHE_STORE" value="array"/>
+         <env name="DB_CONNECTION" value="mysql"/>
+-        <env name="DB_DATABASE" value="clinic_demo"/>
++        <env name="DB_DATABASE" value="clinic_test"/>
+         <env name="DB_URL" value=""/>
+         <env name="MAIL_MAILER" value="array"/>
+         <env name="QUEUE_CONNECTION" value="sync"/>
+-- 
+2.43.0
+

@@ -57,11 +57,24 @@ it('refuses to seed a local database without a demo or test name', function () {
     $this->app['env'] = 'local';
     config([
         'database.default' => 'sqlite',
-        'database.connections.sqlite.database' => 'clinic',
+        'database.connections.sqlite.database' => 'clinic.sqlite',
     ]);
 
     expect(fn () => app(InteractiveDemoSeeder::class)->run())
         ->toThrow(RuntimeException::class, 'Use a separate database');
+});
+
+it('allows local SQLite seeding in the clinic database', function () {
+    $this->app['env'] = 'local';
+    config([
+        'database.default' => 'sqlite',
+        'database.connections.sqlite.database' => 'clinic',
+        'database.connections.sqlite.driver' => 'sqlite',
+    ]);
+
+    $seeder = app(InteractiveDemoSeeder::class);
+    $ensureDemoDatabase = new ReflectionMethod($seeder, 'ensureDemoDatabase');
+    expect($ensureDemoDatabase->invoke($seeder))->toBeNull();
 });
 
 it('allows local MySQL seeding in the clinic database', function () {
