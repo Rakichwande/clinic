@@ -20,11 +20,11 @@ Laravel 13, Inertia 3 + React 19 + TypeScript, Tailwind 4, MySQL, Pest 4.
 
 ## Commands
 - Run app: composer run dev
-- One test: php artisan test --filter=Name (uses the clinic_test database)
 - Format and lint: composer lint ; npm run check:fix
 - Types: composer types:check ; npm run types:check
 
 ## How to work
 - Read only the files the task needs. Do not scan the whole project.
 - Do one task. Do not add unrequested features or packages.
+- Do not write, edit or run tests unless asked. Focus on the implementation.
 - Answer briefly. Show only changed code.
