@@ -18,13 +18,24 @@ use Illuminate\Support\Carbon;
  * @property string $branch_id
  * @property string $patient_number
  * @property string $name
+ * @property string|null $surname
+ * @property string|null $other_names
  * @property string|null $sex
  * @property string|null $national_id
+ * @property string|null $id_type
  * @property Carbon|null $date_of_birth
  * @property int|null $age_years
  * @property bool $age_estimated
  * @property string|null $phone
+ * @property string|null $phone_alt
  * @property string|null $address
+ * @property string|null $nationality
+ * @property string|null $town
+ * @property string|null $occupation
+ * @property string|null $next_of_kin_name
+ * @property string|null $next_of_kin_phone
+ * @property string|null $next_of_kin_relationship
+ * @property string|null $notes
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
@@ -33,13 +44,24 @@ use Illuminate\Support\Carbon;
     'branch_id',
     'patient_number',
     'name',
+    'surname',
+    'other_names',
     'sex',
     'national_id',
+    'id_type',
     'date_of_birth',
     'age_years',
     'age_estimated',
     'phone',
+    'phone_alt',
     'address',
+    'nationality',
+    'town',
+    'occupation',
+    'next_of_kin_name',
+    'next_of_kin_phone',
+    'next_of_kin_relationship',
+    'notes',
 ])]
 class Patient extends Model
 {

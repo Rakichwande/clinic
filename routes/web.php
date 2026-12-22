@@ -24,6 +24,7 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::middleware(['auth'])->group(function () {
     Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::redirect('reception', '/patients')->name('reception.index');
 
     Route::get('patients', [PatientController::class, 'index'])->name('patients.index');
     Route::post('patients', [PatientController::class, 'store'])->name('patients.store');
