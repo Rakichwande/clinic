@@ -66,38 +66,7 @@ export function QueueBrowser({
         : [];
 
     return (
-        <div className="grid gap-4 xl:grid-cols-[minmax(18rem,0.8fr)_minmax(0,1.8fr)]">
-            <Card>
-                <CardHeader>
-                    <CardTitle>Patient details</CardTitle>
-                </CardHeader>
-                <CardContent>
-                    {selectedEntry ? (
-                        <div className="grid gap-4">
-                            {selectedEntry.emergency && (
-                                <Badge variant="destructive" className="w-fit">
-                                    Emergency
-                                </Badge>
-                            )}
-                            <dl className="grid gap-4 sm:grid-cols-2">
-                                {patientFields.map(([label, value]) => (
-                                    <PatientField
-                                        key={label}
-                                        label={label}
-                                        value={value}
-                                    />
-                                ))}
-                            </dl>
-                        </div>
-                    ) : (
-                        <p className="text-sm text-muted-foreground">
-                            Select a patient from the queue to view their
-                            details.
-                        </p>
-                    )}
-                </CardContent>
-            </Card>
-
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.8fr)_minmax(18rem,1fr)]">
             <Card>
                 <CardHeader className="gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <CardTitle>Patients in triage</CardTitle>
@@ -119,7 +88,7 @@ export function QueueBrowser({
                 </CardHeader>
                 <CardContent>
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left text-sm">
+                        <table className="w-full text-left text-sm tabular-nums">
                             <thead>
                                 <tr className="border-b text-muted-foreground">
                                     {[
@@ -157,7 +126,7 @@ export function QueueBrowser({
                                                     onSelect(entry.id);
                                                 }
                                             }}
-                                            className={`cursor-pointer border-b outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring ${selectedEntryId === entry.id ? 'bg-muted' : ''} ${entry.emergency ? 'bg-destructive/5' : ''}`}
+                                            className={`cursor-pointer border-b outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring ${selectedEntryId === entry.id ? 'bg-accent' : ''} ${entry.emergency ? 'shadow-[inset_4px_0_0_var(--destructive)]' : ''}`}
                                         >
                                             <td className="px-3 py-3">
                                                 {index + 1}
@@ -200,6 +169,37 @@ export function QueueBrowser({
                             </tbody>
                         </table>
                     </div>
+                </CardContent>
+            </Card>
+
+            <Card>
+                <CardHeader>
+                    <CardTitle>Patient details</CardTitle>
+                </CardHeader>
+                <CardContent>
+                    {selectedEntry ? (
+                        <div className="grid gap-4">
+                            {selectedEntry.emergency && (
+                                <Badge variant="destructive" className="w-fit">
+                                    Emergency
+                                </Badge>
+                            )}
+                            <dl className="grid gap-4 sm:grid-cols-2">
+                                {patientFields.map(([label, value]) => (
+                                    <PatientField
+                                        key={label}
+                                        label={label}
+                                        value={value}
+                                    />
+                                ))}
+                            </dl>
+                        </div>
+                    ) : (
+                        <p className="text-sm text-muted-foreground">
+                            Select a patient from the queue to view their
+                            details.
+                        </p>
+                    )}
                 </CardContent>
             </Card>
         </div>
