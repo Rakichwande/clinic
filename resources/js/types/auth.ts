@@ -15,7 +15,12 @@ export type User = {
 
 export type Auth = {
     user: User;
+    canViewPatients: boolean;
+    canViewQueue: boolean;
+    canViewTriage: boolean;
+    canViewConsultations: boolean;
     canViewLaboratory: boolean;
     canViewBilling: boolean;
     canViewPharmacy: boolean;
+    canViewUsers: boolean;
 };

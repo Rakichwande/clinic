@@ -4,6 +4,7 @@ namespace App\Actions\Queue;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Models\QueueEntry;
+use App\Models\Room;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Http\Request;
@@ -39,14 +40,43 @@ class SendToQueue
                 ]);
             }
 
+            $triageRoom = Room::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('type', 'triage')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->orderBy('id')
+                ->first();
+
+            if ($triageRoom === null) {
+                throw ValidationException::withMessages([
+                    'visit' => 'No active Triage room is configured for this branch. Create and activate one before sending patients to the queue.',
+                ]);
+            }
+
+            $receptionRoomId = Room::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('type', 'reception')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->orderBy('id')
+                ->value('id');
+
+            $queuedAt = now();
+
             $entry = QueueEntry::create([
                 'facility_id' => $actor->facility_id,
                 'branch_id' => $branchId,
                 'visit_id' => $lockedVisit->id,
                 'patient_id' => $lockedVisit->patient_id,
+                'room_id' => $triageRoom->id,
+                'from_room_id' => $receptionRoomId,
                 'status' => 'waiting',
                 'emergency' => $lockedVisit->emergency,
-                'queued_at' => now(),
+                'queued_at' => $queuedAt,
+                'arrived_at' => $queuedAt,
             ]);
 
             $this->recordAuditEvent->handle(

@@ -27,6 +27,7 @@ trait BelongsToFacility
         });
     }
 
+    /** @return BelongsTo<Facility, $this> */
     public function facility(): BelongsTo
     {
         return $this->belongsTo(Facility::class);

@@ -17,18 +17,24 @@ use Illuminate\Support\Carbon;
  * @property string $branch_id
  * @property string $visit_id
  * @property string $patient_id
+ * @property string|null $room_id
+ * @property string|null $from_room_id
  * @property string $status
  * @property bool $emergency
  * @property Carbon $queued_at
+ * @property Carbon|null $arrived_at
  */
 #[Fillable([
     'facility_id',
     'branch_id',
     'visit_id',
     'patient_id',
+    'room_id',
+    'from_room_id',
     'status',
     'emergency',
     'queued_at',
+    'arrived_at',
 ])]
 class QueueEntry extends Model
 {
@@ -45,21 +51,37 @@ class QueueEntry extends Model
         return [
             'emergency' => 'boolean',
             'queued_at' => 'datetime',
+            'arrived_at' => 'datetime',
         ];
     }
 
+    /** @return BelongsTo<Visit, $this> */
     public function visit(): BelongsTo
     {
         return $this->belongsTo(Visit::class);
     }
 
+    /** @return BelongsTo<Patient, $this> */
     public function patient(): BelongsTo
     {
         return $this->belongsTo(Patient::class);
     }
 
+    /** @return BelongsTo<Branch, $this> */
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<Room, $this> */
+    public function room(): BelongsTo
+    {
+        return $this->belongsTo(Room::class);
+    }
+
+    /** @return BelongsTo<Room, $this> */
+    public function fromRoom(): BelongsTo
+    {
+        return $this->belongsTo(Room::class, 'from_room_id');
     }
 }

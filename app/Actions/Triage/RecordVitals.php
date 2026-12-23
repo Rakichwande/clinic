@@ -5,6 +5,7 @@ namespace App\Actions\Triage;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Models\Patient;
 use App\Models\QueueEntry;
+use App\Models\Room;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\Vital;
@@ -28,6 +29,23 @@ class RecordVitals
         Request $request,
     ): Vital {
         return DB::transaction(function () use ($actor, $visit, $branchId, $data, $request): Vital {
+            $roomId = $request->session()->get('room_id');
+            $triageRoom = is_string($roomId)
+                ? Room::withoutGlobalScopes()
+                    ->where('facility_id', $actor->facility_id)
+                    ->where('branch_id', $branchId)
+                    ->where('type', 'triage')
+                    ->where('is_active', true)
+                    ->whereKey($roomId)
+                    ->first()
+                : null;
+
+            if ($triageRoom === null) {
+                throw ValidationException::withMessages([
+                    'visit' => 'Sign in to an active triage room before recording vitals.',
+                ]);
+            }
+
             $lockedVisit = Visit::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
@@ -45,13 +63,19 @@ class RecordVitals
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
                 ->where('visit_id', $lockedVisit->id)
-                ->where('status', 'waiting')
+                ->whereIn('status', ['waiting', 'triaged'])
                 ->lockForUpdate()
                 ->first();
 
             if ($queueEntry === null) {
                 throw ValidationException::withMessages([
-                    'visit' => 'Only patients waiting for triage can have vitals recorded.',
+                    'visit' => 'Only patients waiting for or currently in triage can have vitals recorded.',
+                ]);
+            }
+
+            if ($queueEntry->room_id !== $triageRoom->id) {
+                throw ValidationException::withMessages([
+                    'visit' => 'Only patients in your signed-in triage room can have vitals recorded.',
                 ]);
             }
 

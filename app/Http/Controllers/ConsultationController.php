@@ -10,6 +10,7 @@ use App\Models\Order;
 use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\QueueEntry;
+use App\Models\Room;
 use App\Models\Service;
 use App\Models\Visit;
 use App\Models\Vital;
@@ -30,10 +31,26 @@ class ConsultationController extends Controller
         abort_unless(is_string($branchId), 403);
 
         $facilityId = $request->user()->facility_id;
+        $roomId = $request->session()->get('room_id');
+        $consultationRoom = is_string($roomId)
+            ? Room::query()
+                ->where('facility_id', $facilityId)
+                ->where('branch_id', $branchId)
+                ->where('type', 'consultation')
+                ->where('is_active', true)
+                ->whereKey($roomId)
+                ->first()
+            : null;
+
         $queueEntries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->where('status', 'triaged')
+            ->when(
+                $consultationRoom !== null,
+                fn (Builder $query): Builder => $query->where('room_id', $consultationRoom->id),
+                fn (Builder $query): Builder => $query->whereRaw('1 = 0'),
+            )
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,age_years,date_of_birth,age_estimated',
                 'visit:id,facility_id,branch_id,patient_id,emergency,started_at',
@@ -61,6 +78,7 @@ class ConsultationController extends Controller
 
         return Inertia::render('consultations/index', [
             'queueEntries' => $queueEntries,
+            'isSignedInToConsultationRoom' => $consultationRoom !== null,
             'canRecordConsultation' => $request->user()->can('consultations.record'),
         ]);
     }
@@ -73,10 +91,24 @@ class ConsultationController extends Controller
 
         abort_unless(is_string($branchId), 403);
 
+        $roomId = $request->session()->get('room_id');
+        $consultationRoom = is_string($roomId)
+            ? Room::query()
+                ->where('facility_id', $request->user()->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('type', 'consultation')
+                ->where('is_active', true)
+                ->whereKey($roomId)
+                ->first()
+            : null;
+
+        abort_if($consultationRoom === null, 403, 'Sign in to a consultation room to view this patient.');
+
         $queueEntry = QueueEntry::query()
             ->where('facility_id', $request->user()->facility_id)
             ->where('branch_id', $branchId)
             ->where('visit_id', $visit->id)
+            ->where('room_id', $consultationRoom->id)
             ->whereIn('status', ['triaged', 'consulted'])
             ->firstOrFail();
 
