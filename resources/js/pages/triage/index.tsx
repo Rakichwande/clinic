@@ -3,11 +3,12 @@ import { Head, Link } from '@inertiajs/react';
 import { LatestVitalsPanel } from '@/components/triage/latest-vitals-panel';
 import { PageHeader } from '@/components/page-header';
 import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
+import { PatientBanner } from '@/components/triage/patient-banner';
 import { QueueBrowser } from '@/components/triage/queue-browser';
 import { VitalsForm } from '@/components/triage/vitals-form';
 import type { PaginatedQueue } from '@/components/triage/types';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { index as consultationsIndex } from '@/routes/consultations';
 import { index as triageIndex } from '@/routes/triage';
 
@@ -58,97 +59,127 @@ export default function TriageIndex({
                     </Card>
                 ) : (
                     <>
-                        <QueueBrowser
-                            entries={queueEntries.data}
-                            selectedEntry={selectedEntry}
-                            selectedEntryId={selectedEntryId}
-                            onSelect={setSelectedEntryId}
-                        />
-
-                        {queueEntries.links.length > 3 && (
-                            <nav
-                                className="flex flex-wrap gap-2"
-                                aria-label="Triage queue pages"
-                            >
-                                {queueEntries.links.map((link, index) => (
-                                    <Button
-                                        key={`${link.label}-${index}`}
-                                        variant={
-                                            link.active ? 'default' : 'outline'
-                                        }
-                                        size="sm"
-                                        disabled={link.url === null}
-                                        asChild={link.url !== null}
+                        <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+                            <div className="grid gap-3">
+                                <QueueBrowser
+                                    entries={queueEntries.data}
+                                    selectedEntryId={selectedEntryId}
+                                    onSelect={setSelectedEntryId}
+                                />
+                                {queueEntries.links.length > 3 && (
+                                    <nav
+                                        className="flex flex-wrap gap-2"
+                                        aria-label="Triage queue pages"
                                     >
-                                        {link.url ? (
-                                            <Link href={link.url}>
-                                                {link.label
-                                                    .replace(/<[^>]*>/g, '')
-                                                    .replace(/&laquo;/g, '<')
-                                                    .replace(/&raquo;/g, '>')}
-                                            </Link>
-                                        ) : (
-                                            <span>
-                                                {link.label
-                                                    .replace(/<[^>]*>/g, '')
-                                                    .replace(/&laquo;/g, '<')
-                                                    .replace(/&raquo;/g, '>')}
-                                            </span>
+                                        {queueEntries.links.map(
+                                            (link, index) => (
+                                                <Button
+                                                    key={`${link.label}-${index}`}
+                                                    variant={
+                                                        link.active
+                                                            ? 'default'
+                                                            : 'outline'
+                                                    }
+                                                    size="sm"
+                                                    disabled={link.url === null}
+                                                    asChild={link.url !== null}
+                                                >
+                                                    {link.url ? (
+                                                        <Link href={link.url}>
+                                                            {link.label
+                                                                .replace(
+                                                                    /<[^>]*>/g,
+                                                                    '',
+                                                                )
+                                                                .replace(
+                                                                    /&laquo;/g,
+                                                                    '<',
+                                                                )
+                                                                .replace(
+                                                                    /&raquo;/g,
+                                                                    '>',
+                                                                )}
+                                                        </Link>
+                                                    ) : (
+                                                        <span>
+                                                            {link.label
+                                                                .replace(
+                                                                    /<[^>]*>/g,
+                                                                    '',
+                                                                )
+                                                                .replace(
+                                                                    /&laquo;/g,
+                                                                    '<',
+                                                                )
+                                                                .replace(
+                                                                    /&raquo;/g,
+                                                                    '>',
+                                                                )}
+                                                        </span>
+                                                    )}
+                                                </Button>
+                                            ),
                                         )}
-                                    </Button>
-                                ))}
-                            </nav>
-                        )}
+                                    </nav>
+                                )}
+                            </div>
 
-                        {selectedEntry && (
-                            <div className="grid gap-4">
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle>
-                                            Latest saved vitals
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent>
+                            {selectedEntry ? (
+                                <article
+                                    key={selectedEntry.id}
+                                    className="overflow-hidden rounded-xl border bg-card"
+                                >
+                                    <PatientBanner entry={selectedEntry} />
+                                    <div className="border-b bg-muted px-5 py-3">
                                         <LatestVitalsPanel
                                             vitals={selectedEntry.latest_vitals}
                                         />
-                                    </CardContent>
-                                </Card>
-
-                                <Card>
-                                    <CardHeader>
-                                        <CardTitle>
-                                            Record vitals ·{' '}
-                                            {selectedEntry.patient.name}
-                                        </CardTitle>
-                                    </CardHeader>
-                                    <CardContent className="grid gap-4">
-                                        {canRecordVitals ? (
-                                            <VitalsForm
-                                                entryId={selectedEntry.id}
-                                                visitId={selectedEntry.visit.id}
-                                            />
-                                        ) : (
-                                            <p className="text-sm text-muted-foreground">
-                                                You can view the triage queue
-                                                but do not have permission to
-                                                record measurements.
-                                            </p>
-                                        )}
-                                        {canRecordVitals &&
-                                            selectedEntry.status ===
-                                                'triaged' && (
+                                    </div>
+                                    {canRecordVitals ? (
+                                        <VitalsForm
+                                            visitId={selectedEntry.visit.id}
+                                        />
+                                    ) : (
+                                        <p className="p-5 text-sm text-muted-foreground">
+                                            You can view this patient but do not
+                                            have permission to record vitals.
+                                        </p>
+                                    )}
+                                    {canRecordVitals &&
+                                        selectedEntry.status === 'triaged' && (
+                                            <div className="px-5 pb-5">
                                                 <MoveToRoomForm
                                                     visitId={
                                                         selectedEntry.visit.id
                                                     }
                                                     rooms={consultationRooms}
                                                 />
-                                            )}
-                                    </CardContent>
-                                </Card>
-                            </div>
-                        )}
+                                            </div>
+                                        )}
+                                </article>
+                            ) : (
+                                <div className="grid justify-items-center gap-3 rounded-xl border border-dashed px-6 py-16 text-center">
+                                    <p className="font-semibold">
+                                        No patient open
+                                    </p>
+                                    <p className="text-sm text-muted-foreground">
+                                        Choose someone from the list, or open
+                                        the next patient.
+                                    </p>
+                                    {queueEntries.data.length > 0 && (
+                                        <Button
+                                            onClick={() =>
+                                                setSelectedEntryId(
+                                                    queueEntries.data[0].id,
+                                                )
+                                            }
+                                        >
+                                            Open next patient
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     </>
                 )}
             </div>
