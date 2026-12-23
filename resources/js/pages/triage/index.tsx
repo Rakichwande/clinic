@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { LatestVitalsPanel } from '@/components/triage/latest-vitals-panel';
 import { PageHeader } from '@/components/page-header';
+import { Pagination } from '@/components/pagination';
 import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
 import { PatientBanner } from '@/components/triage/patient-banner';
 import { QueueBrowser } from '@/components/triage/queue-browser';
@@ -66,62 +67,7 @@ export default function TriageIndex({
                                     selectedEntryId={selectedEntryId}
                                     onSelect={setSelectedEntryId}
                                 />
-                                {queueEntries.links.length > 3 && (
-                                    <nav
-                                        className="flex flex-wrap gap-2"
-                                        aria-label="Triage queue pages"
-                                    >
-                                        {queueEntries.links.map(
-                                            (link, index) => (
-                                                <Button
-                                                    key={`${link.label}-${index}`}
-                                                    variant={
-                                                        link.active
-                                                            ? 'default'
-                                                            : 'outline'
-                                                    }
-                                                    size="sm"
-                                                    disabled={link.url === null}
-                                                    asChild={link.url !== null}
-                                                >
-                                                    {link.url ? (
-                                                        <Link href={link.url}>
-                                                            {link.label
-                                                                .replace(
-                                                                    /<[^>]*>/g,
-                                                                    '',
-                                                                )
-                                                                .replace(
-                                                                    /&laquo;/g,
-                                                                    '<',
-                                                                )
-                                                                .replace(
-                                                                    /&raquo;/g,
-                                                                    '>',
-                                                                )}
-                                                        </Link>
-                                                    ) : (
-                                                        <span>
-                                                            {link.label
-                                                                .replace(
-                                                                    /<[^>]*>/g,
-                                                                    '',
-                                                                )
-                                                                .replace(
-                                                                    /&laquo;/g,
-                                                                    '<',
-                                                                )
-                                                                .replace(
-                                                                    /&raquo;/g,
-                                                                    '>',
-                                                                )}
-                                                        </span>
-                                                    )}
-                                                </Button>
-                                            ),
-                                        )}
-                                    </nav>
-                                )}
+                                <Pagination links={queueEntries.links} />
                             </div>
 
                             {selectedEntry ? (

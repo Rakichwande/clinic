@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ChargeController;
+use App\Http\Controllers\ClinicalEntryController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LaboratoryController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
+use App\Http\Controllers\VisitSummaryController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
 
@@ -56,6 +58,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.consultations.show');
     Route::post('visits/{visit}/consultations', [ConsultationController::class, 'store'])
         ->name('visits.consultations.store');
+    Route::post('visits/{visit}/clinical-entries', [ClinicalEntryController::class, 'store'])
+        ->name('visits.clinical-entries.store');
+    Route::delete('visits/{visit}/clinical-entries/{entry}', [ClinicalEntryController::class, 'destroy'])
+        ->name('visits.clinical-entries.destroy');
+    Route::get('visits/{visit}/summary', [VisitSummaryController::class, 'show'])
+        ->name('visits.summary');
     Route::post('visits/{visit}/orders', [OrderController::class, 'store'])
         ->name('visits.orders.store');
     Route::post('visits/{visit}/prescriptions', [PrescriptionController::class, 'store'])

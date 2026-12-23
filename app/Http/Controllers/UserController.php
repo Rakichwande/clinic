@@ -40,6 +40,7 @@ class UserController extends Controller
                     ],
                 ]),
             'roles' => Role::query()
+                ->when(! $request->user()->isAdmin(), fn ($query) => $query->where('name', '!=', Role::ADMIN))
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ]);
@@ -73,6 +74,7 @@ class UserController extends Controller
                 'is_active' => $user->is_active,
             ],
             'roles' => Role::query()
+                ->when(! $request->user()->isAdmin(), fn ($query) => $query->where('name', '!=', Role::ADMIN))
                 ->orderBy('name')
                 ->get(['id', 'name']),
         ]);

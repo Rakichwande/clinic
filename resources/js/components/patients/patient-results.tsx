@@ -1,11 +1,11 @@
-import { Form } from '@inertiajs/react';
+import { Form, usePage } from '@inertiajs/react';
 import VisitController from '@/actions/App/Http/Controllers/VisitController';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 
-type Patient = {
+export type Patient = {
     id: string;
     patient_number: string;
     name: string;
@@ -15,6 +15,7 @@ type Patient = {
     age_years: number | null;
     age_estimated: boolean;
     phone: string | null;
+    in_queue: boolean;
 };
 
 type Payer = {
@@ -41,24 +42,27 @@ export default function PatientResults({
     cashPayerId: string | null;
     consultationServices: Service[];
 }) {
+    const { auth } = usePage().props;
+
     return (
         <>
             {search !== '' && patients.length === 0 && (
                 <p className="text-sm text-muted-foreground">
-                    No matching patients found.
+                    No patient matches that search. Use New patient to register
+                    them.
                 </p>
             )}
 
             {patients.length > 0 && (
-                <div className="grid gap-3">
-                    <p className="text-sm text-amber-700 dark:text-amber-300">
-                        Possible matches found. Check these records before
-                        registering a new patient.
+                <div className="grid max-w-3xl gap-3">
+                    <p className="text-sm text-muted-foreground">
+                        {patients.length} found. Check the details before
+                        starting a visit.
                     </p>
                     {patients.map((patient) => (
                         <div
                             key={patient.id}
-                            className="grid gap-4 rounded-lg border p-4"
+                            className="grid gap-4 rounded-xl border bg-card p-4"
                         >
                             <div className="flex flex-wrap items-start justify-between gap-3">
                                 <div className="grid gap-1">
@@ -91,94 +95,110 @@ export default function PatientResults({
                                 </div>
                             </div>
 
-                            <Form
-                                {...VisitController.store.form(patient)}
-                                className="grid gap-3 border-t pt-4 sm:grid-cols-2"
-                            >
-                                {({ processing, errors }) => (
-                                    <>
-                                        <div className="grid gap-2">
-                                            <Label
-                                                htmlFor={`payer-${patient.id}`}
-                                            >
-                                                Payer
-                                            </Label>
-                                            <select
-                                                id={`payer-${patient.id}`}
-                                                name="payer_id"
-                                                defaultValue={cashPayerId ?? ''}
-                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                            >
-                                                <option value="">
-                                                    No payer selected
-                                                </option>
-                                                {payers.map((payer) => (
-                                                    <option
-                                                        key={payer.id}
-                                                        value={payer.id}
-                                                    >
-                                                        {payer.name}
+                            {patient.in_queue ? (
+                                <p className="border-t pt-3 text-sm font-medium text-success">
+                                    Already in the queue
+                                </p>
+                            ) : auth.canStartVisits ? (
+                                <Form
+                                    {...VisitController.store.form(patient)}
+                                    className="grid gap-3 border-t pt-4 sm:grid-cols-2"
+                                >
+                                    {({ processing, errors }) => (
+                                        <>
+                                            <InputError
+                                                message={errors.visit}
+                                                className="sm:col-span-2"
+                                            />
+                                            <div className="grid gap-2">
+                                                <Label
+                                                    htmlFor={`payer-${patient.id}`}
+                                                >
+                                                    Payer
+                                                </Label>
+                                                <select
+                                                    id={`payer-${patient.id}`}
+                                                    name="payer_id"
+                                                    defaultValue={
+                                                        cashPayerId ?? ''
+                                                    }
+                                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                                                >
+                                                    <option value="">
+                                                        No payer selected
                                                     </option>
-                                                ))}
-                                            </select>
-                                            <InputError
-                                                message={errors.payer_id}
-                                            />
-                                        </div>
-
-                                        <div className="grid gap-2">
-                                            <Label
-                                                htmlFor={`service-${patient.id}`}
-                                            >
-                                                Consultation fee
-                                            </Label>
-                                            <select
-                                                id={`service-${patient.id}`}
-                                                name="service_id"
-                                                defaultValue=""
-                                                className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                            >
-                                                <option value="">
-                                                    Add later
-                                                </option>
-                                                {consultationServices.map(
-                                                    (service) => (
+                                                    {payers.map((payer) => (
                                                         <option
-                                                            key={service.id}
-                                                            value={service.id}
+                                                            key={payer.id}
+                                                            value={payer.id}
                                                         >
-                                                            {service.name}
+                                                            {payer.name}
                                                         </option>
-                                                    ),
-                                                )}
-                                            </select>
-                                            <InputError
-                                                message={errors.service_id}
-                                            />
-                                        </div>
+                                                    ))}
+                                                </select>
+                                                <InputError
+                                                    message={errors.payer_id}
+                                                />
+                                            </div>
 
-                                        <label className="flex items-center gap-2 text-sm sm:col-span-2">
-                                            <input
-                                                type="hidden"
-                                                name="emergency"
-                                                value="0"
-                                            />
-                                            <input
-                                                type="checkbox"
-                                                name="emergency"
-                                                value="1"
-                                            />
-                                            Emergency — place at top of queue
-                                        </label>
+                                            <div className="grid gap-2">
+                                                <Label
+                                                    htmlFor={`service-${patient.id}`}
+                                                >
+                                                    Consultation fee
+                                                </Label>
+                                                <select
+                                                    id={`service-${patient.id}`}
+                                                    name="service_id"
+                                                    defaultValue=""
+                                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                                                >
+                                                    <option value="">
+                                                        Add later
+                                                    </option>
+                                                    {consultationServices.map(
+                                                        (service) => (
+                                                            <option
+                                                                key={service.id}
+                                                                value={
+                                                                    service.id
+                                                                }
+                                                            >
+                                                                {service.name}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                <InputError
+                                                    message={errors.service_id}
+                                                />
+                                            </div>
 
-                                        <div className="sm:col-span-2">
-                                            <Button disabled={processing}>
-                                                Start visit and send to queue
-                                            </Button>
-                                        </div>
-                                    </>
-                                )}
-                            </Form>
+                                            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                                                <input
+                                                    type="hidden"
+                                                    name="emergency"
+                                                    value="0"
+                                                />
+                                                <input
+                                                    type="checkbox"
+                                                    name="emergency"
+                                                    value="1"
+                                                />
+                                                Emergency — place at top of
+                                                queue
+                                            </label>
+
+                                            <div className="sm:col-span-2">
+                                                <Button disabled={processing}>
+                                                    Start visit and send to
+                                                    queue
+                                                </Button>
+                                            </div>
+                                        </>
+                                    )}
+                                </Form>
+                            ) : null}
                         </div>
                     ))}
                 </div>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Role;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Str;
@@ -49,7 +50,13 @@ class UpdateUserRequest extends FormRequest
             'role_id' => [
                 'required',
                 'uuid',
-                Rule::exists('roles', 'id')->where('facility_id', $facilityId),
+                Rule::exists('roles', 'id')->where(function ($query) use ($facilityId): void {
+                    $query->where('facility_id', $facilityId);
+
+                    if (! $this->user()->isAdmin()) {
+                        $query->where('name', '!=', Role::ADMIN);
+                    }
+                }),
             ],
             'is_active' => ['required', 'boolean'],
         ];

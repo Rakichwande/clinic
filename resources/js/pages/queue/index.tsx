@@ -1,10 +1,12 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
 import ChargeController from '@/actions/App/Http/Controllers/ChargeController';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
+import { PageHeader } from '@/components/page-header';
+import { Pagination } from '@/components/pagination';
+import type { PageLink } from '@/components/pagination';
+import { cn } from '@/lib/utils';
 import { index as patientsIndex } from '@/routes/patients';
 import { index as queueIndex } from '@/routes/queue';
 import { index as triageIndex } from '@/routes/triage';
@@ -39,14 +41,71 @@ type QueueEntry = {
     };
 };
 
-type PaginatedQueue = {
-    data: QueueEntry[];
-    links: Array<{
-        url: string | null;
-        label: string;
-        active: boolean;
-    }>;
-};
+type PaginatedQueue = { data: QueueEntry[]; links: PageLink[] };
+
+function FeeStatus({
+    entry,
+    services,
+}: {
+    entry: QueueEntry;
+    services: Service[];
+}) {
+    const { auth } = usePage().props;
+
+    if (entry.visit.charges.length > 0) {
+        return (
+            <ul className="grid gap-1 text-sm">
+                {entry.visit.charges.map((charge) => (
+                    <li key={charge.id}>
+                        <span className="font-medium tabular-nums">
+                            {charge.currency} {charge.total_amount}
+                        </span>{' '}
+                        <span className="text-muted-foreground">
+                            {charge.service}, {charge.status}
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        );
+    }
+
+    if (!auth.canAddCharges || services.length === 0) {
+        return (
+            <p className="text-sm font-medium text-warning">
+                No consultation fee yet
+            </p>
+        );
+    }
+
+    return (
+        <Form
+            {...ChargeController.store.form(entry.visit.id)}
+            className="flex flex-wrap items-center gap-2"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <select
+                        name="service_id"
+                        aria-label={`Consultation fee for ${entry.patient.name}`}
+                        required
+                        className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                        <option value="">Select fee</option>
+                        {services.map((service) => (
+                            <option key={service.id} value={service.id}>
+                                {service.name}
+                            </option>
+                        ))}
+                    </select>
+                    <Button variant="outline" disabled={processing}>
+                        Add fee
+                    </Button>
+                    <InputError message={errors.service_id} />
+                </>
+            )}
+        </Form>
+    );
+}
 
 export default function QueueIndex({
     queueEntries,
@@ -57,210 +116,87 @@ export default function QueueIndex({
     consultationServices: Service[];
     canViewTriage: boolean;
 }) {
+    const { auth } = usePage().props;
+
     return (
         <>
             <Head title="Waiting queue" />
 
-            <div className="grid gap-6">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-semibold">
-                            Waiting queue
-                        </h1>
-                        <p className="text-sm text-muted-foreground">
-                            Emergency visits are listed before other patients.
-                        </p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
+            <PageHeader
+                title="Waiting queue"
+                description="Patients waiting for triage. Emergencies come first."
+                actions={
+                    <>
                         {canViewTriage && (
                             <Button variant="outline" asChild>
-                                <Link href={triageIndex()}>
-                                    Triage waiting patients
+                                <Link href={triageIndex()}>Go to triage</Link>
+                            </Button>
+                        )}
+                        {auth.canViewPatients && (
+                            <Button asChild>
+                                <Link href={patientsIndex()}>
+                                    Check in a patient
                                 </Link>
                             </Button>
                         )}
-                        <Button variant="outline" asChild>
-                            <Link href={patientsIndex()}>
-                                Reception and patient search
-                            </Link>
-                        </Button>
-                    </div>
+                    </>
+                }
+            />
+
+            {queueEntries.data.length === 0 ? (
+                <div className="rounded-xl border border-dashed px-6 py-16 text-center">
+                    <p className="font-semibold">No patients are waiting</p>
+                    <p className="text-sm text-muted-foreground">
+                        Patients appear here when reception starts their visit.
+                    </p>
                 </div>
-
-                {queueEntries.data.length === 0 ? (
-                    <Card>
-                        <CardContent className="py-10 text-center">
-                            <p className="font-medium">
-                                No patients are waiting.
-                            </p>
-                            <p className="mt-1 text-sm text-muted-foreground">
-                                Search or register a patient to start a visit.
-                            </p>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="grid gap-4">
-                        {queueEntries.data.map((entry) => (
-                            <Card key={entry.id}>
-                                <CardHeader>
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="grid gap-1">
-                                            <CardTitle>
-                                                {entry.patient.name}
-                                            </CardTitle>
-                                            <p className="text-sm text-muted-foreground">
-                                                {entry.patient.patient_number}
-                                                {entry.patient.phone
-                                                    ? ` · ${entry.patient.phone}`
-                                                    : ''}
-                                            </p>
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                            {entry.emergency && (
-                                                <Badge variant="destructive">
-                                                    Emergency
-                                                </Badge>
-                                            )}
-                                            <Badge variant="secondary">
-                                                {entry.visit.payer ??
-                                                    'Cash / unspecified'}
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                </CardHeader>
-                                <CardContent className="grid gap-4">
-                                    <p className="text-sm text-muted-foreground">
-                                        Added{' '}
-                                        {new Date(
-                                            entry.queued_at,
-                                        ).toLocaleString()}
-                                    </p>
-
-                                    {entry.visit.charges.length > 0 ? (
-                                        <div className="grid gap-2">
-                                            {entry.visit.charges.map(
-                                                (charge) => (
-                                                    <div
-                                                        key={charge.id}
-                                                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
-                                                    >
-                                                        <span>
-                                                            {charge.service} ·{' '}
-                                                            {charge.status}
-                                                        </span>
-                                                        <span className="font-medium">
-                                                            {charge.currency}{' '}
-                                                            {
-                                                                charge.total_amount
-                                                            }
-                                                        </span>
-                                                    </div>
-                                                ),
-                                            )}
-                                        </div>
-                                    ) : consultationServices.length > 0 ? (
-                                        <Form
-                                            {...ChargeController.store.form(
-                                                entry.visit.id,
-                                            )}
-                                            className="grid gap-3 sm:max-w-md sm:grid-cols-[1fr_auto]"
-                                        >
-                                            {({ processing, errors }) => (
-                                                <>
-                                                    <div className="grid gap-2">
-                                                        <Label
-                                                            htmlFor={`service-${entry.id}`}
-                                                        >
-                                                            Consultation fee
-                                                        </Label>
-                                                        <select
-                                                            id={`service-${entry.id}`}
-                                                            name="service_id"
-                                                            required
-                                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                                        >
-                                                            <option value="">
-                                                                Select a service
-                                                            </option>
-                                                            {consultationServices.map(
-                                                                (service) => (
-                                                                    <option
-                                                                        key={
-                                                                            service.id
-                                                                        }
-                                                                        value={
-                                                                            service.id
-                                                                        }
-                                                                    >
-                                                                        {
-                                                                            service.name
-                                                                        }
-                                                                    </option>
-                                                                ),
-                                                            )}
-                                                        </select>
-                                                        <InputError
-                                                            message={
-                                                                errors.service_id
-                                                            }
-                                                        />
-                                                    </div>
-                                                    <Button
-                                                        disabled={processing}
-                                                        className="self-end"
-                                                    >
-                                                        Add fee
-                                                    </Button>
-                                                </>
-                                            )}
-                                        </Form>
-                                    ) : (
-                                        <p className="text-sm text-amber-700 dark:text-amber-300">
-                                            No active consultation service is
-                                            configured. Add the clinic service
-                                            and its current price before
-                                            charging this visit.
-                                        </p>
+            ) : (
+                <ul className="divide-y overflow-hidden rounded-xl border bg-card">
+                    {queueEntries.data.map((entry) => (
+                        <li
+                            key={entry.id}
+                            className={cn(
+                                'grid items-center gap-3 border-l-4 border-transparent px-4 py-3 md:grid-cols-[minmax(0,1fr)_9rem_minmax(0,1.5fr)]',
+                                entry.emergency && 'border-l-destructive',
+                            )}
+                        >
+                            <div className="grid">
+                                <span className="flex flex-wrap items-center gap-2 font-semibold">
+                                    {entry.patient.name}
+                                    {entry.emergency && (
+                                        <Badge variant="destructive">
+                                            Emergency
+                                        </Badge>
                                     )}
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                )}
+                                </span>
+                                <span className="text-sm text-muted-foreground tabular-nums">
+                                    {entry.patient.patient_number}
+                                </span>
+                            </div>
+                            <div className="grid text-sm">
+                                <span className="font-medium">
+                                    Since{' '}
+                                    {new Date(
+                                        entry.queued_at,
+                                    ).toLocaleTimeString([], {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                    })}
+                                </span>
+                                <span className="text-muted-foreground">
+                                    {entry.visit.payer ?? 'No payer'}
+                                </span>
+                            </div>
+                            <FeeStatus
+                                entry={entry}
+                                services={consultationServices}
+                            />
+                        </li>
+                    ))}
+                </ul>
+            )}
 
-                {queueEntries.links.length > 3 && (
-                    <nav
-                        className="flex flex-wrap gap-2"
-                        aria-label="Queue pages"
-                    >
-                        {queueEntries.links.map((link, index) => (
-                            <Button
-                                key={`${link.label}-${index}`}
-                                variant={link.active ? 'default' : 'outline'}
-                                size="sm"
-                                disabled={link.url === null}
-                                asChild={link.url !== null}
-                            >
-                                {link.url ? (
-                                    <Link href={link.url}>
-                                        {link.label
-                                            .replace(/<[^>]*>/g, '')
-                                            .replace(/&laquo;/g, '<')
-                                            .replace(/&raquo;/g, '>')}
-                                    </Link>
-                                ) : (
-                                    <span>
-                                        {link.label
-                                            .replace(/<[^>]*>/g, '')
-                                            .replace(/&laquo;/g, '<')
-                                            .replace(/&raquo;/g, '>')}
-                                    </span>
-                                )}
-                            </Button>
-                        ))}
-                    </nav>
-                )}
-            </div>
+            <Pagination links={queueEntries.links} />
         </>
     );
 }

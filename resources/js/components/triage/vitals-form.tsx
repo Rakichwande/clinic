@@ -181,7 +181,7 @@ export function VitalsForm({ visitId }: { visitId: string }) {
                         </div>
                     </Group>
                     <div className="grid gap-3 px-5 py-4">
-                        <Label htmlFor="notes">Notes</Label>
+                        <Label htmlFor="notes">Nursing notes</Label>
                         <textarea
                             id="notes"
                             name="notes"

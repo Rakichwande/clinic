@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Consultations\RecordConsultation;
 use App\Http\Requests\StoreConsultationRequest;
+use App\Models\ClinicalEntry;
 use App\Models\Consultation;
 use App\Models\Diagnosis;
 use App\Models\Order;
@@ -272,6 +273,11 @@ class ConsultationController extends Controller
                 ],
             ],
             'currentVitals' => $currentVitals,
+            'clinicalEntries' => ClinicalEntry::query()
+                ->forVisit($visit)
+                ->get(['id', 'category', 'body']),
+            'canEditClinicalEntries' => $visit->status === 'open'
+                && $request->user()->can('consultations.record', $visit),
             'laboratoryResults' => $laboratoryResults,
             'currentConsultation' => $currentConsultation === null ? null : [
                 'chief_complaint' => $currentConsultation->chief_complaint,

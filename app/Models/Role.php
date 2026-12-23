@@ -16,6 +16,9 @@ class Role extends Model
     /** @use HasFactory<RoleFactory> */
     use BelongsToFacility, HasFactory, HasUuids;
 
+    /** The role that holds every permission in its facility. */
+    public const ADMIN = 'Admin';
+
     /**
      * Get the attributes that should be cast.
      *

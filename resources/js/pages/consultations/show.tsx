@@ -1,7 +1,10 @@
 import { Head, Link, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import ConsultationController from '@/actions/App/Http/Controllers/ConsultationController';
+import { ActionsMenu } from '@/components/consultation/actions-menu';
+import { DoctorPanel } from '@/components/consultation/doctor-panel';
+import { FinishConsultationForm } from '@/components/consultation/finish-consultation-form';
+import type { ClinicalEntry } from '@/components/consultation/types';
 import OrderController from '@/actions/App/Http/Controllers/OrderController';
 import PrescriptionController from '@/actions/App/Http/Controllers/PrescriptionController';
 import InputError from '@/components/input-error';
@@ -11,21 +14,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { index as consultationsIndex } from '@/routes/consultations';
-
-type DiagnosisFormData = {
-    diagnosis: string;
-    icd_code: string;
-    type: 'provisional' | 'confirmed';
-};
-
-type ConsultationFormData = {
-    chief_complaint: string;
-    history: string;
-    examination: string;
-    assessment: string;
-    plan: string;
-    diagnoses: DiagnosisFormData[];
-};
 
 type TestOrderFormData = {
     service_id: string;
@@ -242,6 +230,8 @@ export default function ConsultationShow({
     canPrescribe,
     availableProducts,
     prescriptions,
+    clinicalEntries,
+    canEditClinicalEntries,
 }: {
     visit: Visit;
     currentVitals: VitalRecord[];
@@ -254,19 +244,16 @@ export default function ConsultationShow({
     canPrescribe: boolean;
     availableProducts: AvailableProduct[];
     prescriptions: VisitPrescription[];
+    clinicalEntries: ClinicalEntry[];
+    canEditClinicalEntries: boolean;
 }) {
+    const allergies = clinicalEntries
+        .filter((entry) => entry.category === 'allergy')
+        .map((entry) => entry.body);
     const defaultPrescriptionSource: PrescriptionSource =
         availableProducts.length > 0 ? 'stock' : 'external';
     const [prescriptionSource, setPrescriptionSource] =
         useState<PrescriptionSource>(defaultPrescriptionSource);
-    const form = useForm<ConsultationFormData>({
-        chief_complaint: '',
-        history: '',
-        examination: '',
-        assessment: '',
-        plan: '',
-        diagnoses: [],
-    });
     const orderForm = useForm<TestOrderFormData>({
         service_id: '',
         clinical_notes: '',
@@ -282,20 +269,11 @@ export default function ConsultationShow({
         quantity: '',
         instructions: '',
     });
-    const visitError =
-        'visit' in form.errors && typeof form.errors.visit === 'string'
-            ? form.errors.visit
-            : undefined;
     const orderVisitError =
         'visit' in orderForm.errors &&
         typeof orderForm.errors.visit === 'string'
             ? orderForm.errors.visit
             : undefined;
-
-    function submit(event: FormEvent<HTMLFormElement>) {
-        event.preventDefault();
-        form.post(ConsultationController.store.url(visit.id));
-    }
 
     function submitTestOrder(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -325,21 +303,6 @@ export default function ConsultationShow({
         });
     }
 
-    function updateDiagnosis(
-        index: number,
-        field: keyof DiagnosisFormData,
-        value: string,
-    ) {
-        form.setData(
-            'diagnoses',
-            form.data.diagnoses.map((diagnosis, diagnosisIndex) =>
-                diagnosisIndex === index
-                    ? { ...diagnosis, [field]: value }
-                    : diagnosis,
-            ),
-        );
-    }
-
     return (
         <>
             <Head title={`Consultation · ${visit.patient.name}`} />
@@ -363,205 +326,35 @@ export default function ConsultationShow({
                             <Badge variant="destructive">Emergency</Badge>
                         )}
                     </div>
-                    <Button variant="outline" asChild>
-                        <Link href={consultationsIndex()}>
-                            Back to consultation queue
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" asChild>
+                            <Link href={consultationsIndex()}>
+                                Back to consultation queue
+                            </Link>
+                        </Button>
+                        <ActionsMenu
+                            visitId={visit.id}
+                            canOrderTests={canOrderTests}
+                            canPrescribe={canPrescribe}
+                        />
+                    </div>
                 </div>
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Current visit vitals</CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-3">
-                        {currentVitals.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                                No vitals are recorded for this visit.
-                            </p>
-                        ) : (
-                            currentVitals.map((vital) => (
-                                <VitalSummary
-                                    key={vital.recorded_at}
-                                    vital={vital}
-                                />
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
+                {allergies.length > 0 && (
+                    <p
+                        role="alert"
+                        className="rounded-md border border-destructive px-4 py-2 text-sm font-semibold text-destructive"
+                    >
+                        Allergies: {allergies.join(', ')}
+                    </p>
+                )}
 
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Approved laboratory results</CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-3">
-                        {laboratoryResults.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                                No approved laboratory results are available for
-                                this visit.
-                            </p>
-                        ) : (
-                            laboratoryResults.map((result) => (
-                                <div
-                                    key={result.id}
-                                    className="grid gap-2 rounded-md border p-4"
-                                >
-                                    <div className="flex flex-wrap items-start justify-between gap-2">
-                                        <div>
-                                            <h3 className="font-medium">
-                                                {result.test_name}
-                                            </h3>
-                                            <p className="text-sm text-muted-foreground">
-                                                {result.component_name}
-                                                {result.unit
-                                                    ? ` · ${result.unit}`
-                                                    : ''}
-                                            </p>
-                                        </div>
-                                        <Badge>Approved</Badge>
-                                    </div>
-                                    <p className="whitespace-pre-wrap">
-                                        {result.value}
-                                    </p>
-                                    {result.reference_range && (
-                                        <p className="text-sm text-muted-foreground">
-                                            Reference range:{' '}
-                                            {result.reference_range}
-                                        </p>
-                                    )}
-                                    {result.notes && (
-                                        <p className="text-sm whitespace-pre-wrap">
-                                            Notes: {result.notes}
-                                        </p>
-                                    )}
-                                    <p className="text-sm text-muted-foreground">
-                                        Approved by {result.approved_by}
-                                        {' · '}
-                                        {new Date(
-                                            result.approved_at,
-                                        ).toLocaleString()}
-                                    </p>
-                                </div>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
-
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Previous visit history</CardTitle>
-                    </CardHeader>
-                    <CardContent className="grid gap-4">
-                        {visitHistory.length === 0 ? (
-                            <p className="text-sm text-muted-foreground">
-                                No previous visits are recorded.
-                            </p>
-                        ) : (
-                            visitHistory.map((historyVisit) => (
-                                <section
-                                    key={historyVisit.id}
-                                    className="grid gap-3 rounded-md border p-4"
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h2 className="font-medium">
-                                            Visit{' '}
-                                            {new Date(
-                                                historyVisit.started_at,
-                                            ).toLocaleString()}
-                                        </h2>
-                                        <Badge variant="secondary">
-                                            {historyVisit.status}
-                                        </Badge>
-                                    </div>
-
-                                    {historyVisit.consultations.map(
-                                        (consultation, index) => (
-                                            <div
-                                                key={`${consultation.recorded_at}-${index}`}
-                                                className="grid gap-2 text-sm"
-                                            >
-                                                {consultation.chief_complaint && (
-                                                    <p>
-                                                        <strong>
-                                                            Chief complaint:
-                                                        </strong>{' '}
-                                                        {
-                                                            consultation.chief_complaint
-                                                        }
-                                                    </p>
-                                                )}
-                                                {consultation.history && (
-                                                    <p className="whitespace-pre-wrap">
-                                                        <strong>
-                                                            History:
-                                                        </strong>{' '}
-                                                        {consultation.history}
-                                                    </p>
-                                                )}
-                                                {consultation.examination && (
-                                                    <p className="whitespace-pre-wrap">
-                                                        <strong>
-                                                            Examination:
-                                                        </strong>{' '}
-                                                        {
-                                                            consultation.examination
-                                                        }
-                                                    </p>
-                                                )}
-                                                {consultation.assessment && (
-                                                    <p className="whitespace-pre-wrap">
-                                                        <strong>
-                                                            Assessment:
-                                                        </strong>{' '}
-                                                        {
-                                                            consultation.assessment
-                                                        }
-                                                    </p>
-                                                )}
-                                                {consultation.plan && (
-                                                    <p className="whitespace-pre-wrap">
-                                                        <strong>Plan:</strong>{' '}
-                                                        {consultation.plan}
-                                                    </p>
-                                                )}
-                                            </div>
-                                        ),
-                                    )}
-
-                                    {historyVisit.diagnoses.length > 0 && (
-                                        <div className="grid gap-2">
-                                            <h3 className="text-sm font-medium">
-                                                Diagnoses
-                                            </h3>
-                                            {historyVisit.diagnoses.map(
-                                                (diagnosis, index) => (
-                                                    <p
-                                                        key={`${diagnosis.diagnosis}-${index}`}
-                                                        className="text-sm"
-                                                    >
-                                                        {diagnosis.diagnosis}
-                                                        {diagnosis.icd_code
-                                                            ? ` (${diagnosis.icd_code})`
-                                                            : ''}
-                                                        {' · '}
-                                                        {diagnosis.type}
-                                                    </p>
-                                                ),
-                                            )}
-                                        </div>
-                                    )}
-
-                                    {historyVisit.vitals.map((vital, index) => (
-                                        <VitalSummary
-                                            key={`${vital.recorded_at}-${index}`}
-                                            vital={vital}
-                                        />
-                                    ))}
-                                </section>
-                            ))
-                        )}
-                    </CardContent>
-                </Card>
+                <DoctorPanel
+                    visitId={visit.id}
+                    vitals={currentVitals[0]}
+                    entries={clinicalEntries}
+                    canEdit={canEditClinicalEntries}
+                />
 
                 <Card>
                     <CardHeader>
@@ -630,224 +423,10 @@ export default function ConsultationShow({
                                 )}
                             </div>
                         ) : canRecordConsultation ? (
-                            <form onSubmit={submit} className="grid gap-4">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="chief_complaint">
-                                        Chief complaint
-                                    </Label>
-                                    <textarea
-                                        id="chief_complaint"
-                                        value={form.data.chief_complaint}
-                                        onChange={(event) =>
-                                            form.setData(
-                                                'chief_complaint',
-                                                event.target.value,
-                                            )
-                                        }
-                                        maxLength={2000}
-                                        rows={3}
-                                        required
-                                        className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                    />
-                                    <InputError
-                                        message={form.errors.chief_complaint}
-                                    />
-                                </div>
-
-                                {(
-                                    [
-                                        [
-                                            'history',
-                                            'History of present illness',
-                                        ],
-                                        ['examination', 'Examination'],
-                                        ['assessment', 'Assessment'],
-                                        ['plan', 'Plan'],
-                                    ] as const
-                                ).map(([field, label]) => (
-                                    <div key={field} className="grid gap-2">
-                                        <Label htmlFor={field}>{label}</Label>
-                                        <textarea
-                                            id={field}
-                                            value={form.data[field]}
-                                            onChange={(event) =>
-                                                form.setData(
-                                                    field,
-                                                    event.target.value,
-                                                )
-                                            }
-                                            maxLength={5000}
-                                            rows={3}
-                                            className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                        />
-                                        <InputError
-                                            message={form.errors[field]}
-                                        />
-                                    </div>
-                                ))}
-
-                                <div className="grid gap-3">
-                                    <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <h2 className="font-medium">
-                                            Diagnoses
-                                        </h2>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() =>
-                                                form.setData('diagnoses', [
-                                                    ...form.data.diagnoses,
-                                                    {
-                                                        diagnosis: '',
-                                                        icd_code: '',
-                                                        type: 'provisional',
-                                                    },
-                                                ])
-                                            }
-                                            disabled={
-                                                form.data.diagnoses.length >= 10
-                                            }
-                                        >
-                                            Add diagnosis
-                                        </Button>
-                                    </div>
-                                    <InputError
-                                        message={form.errors.diagnoses}
-                                    />
-                                    {form.data.diagnoses.map(
-                                        (diagnosis, index) => (
-                                            <div
-                                                key={index}
-                                                className="grid gap-3 rounded-md border p-4 sm:grid-cols-2"
-                                            >
-                                                <div className="grid gap-2">
-                                                    <Label
-                                                        htmlFor={`diagnosis-${index}`}
-                                                    >
-                                                        Diagnosis
-                                                    </Label>
-                                                    <Input
-                                                        id={`diagnosis-${index}`}
-                                                        value={
-                                                            diagnosis.diagnosis
-                                                        }
-                                                        onChange={(event) =>
-                                                            updateDiagnosis(
-                                                                index,
-                                                                'diagnosis',
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                        maxLength={1000}
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            form.errors[
-                                                                `diagnoses.${index}.diagnosis`
-                                                            ]
-                                                        }
-                                                    />
-                                                </div>
-                                                <div className="grid gap-2">
-                                                    <Label
-                                                        htmlFor={`icd-code-${index}`}
-                                                    >
-                                                        ICD code (optional)
-                                                    </Label>
-                                                    <Input
-                                                        id={`icd-code-${index}`}
-                                                        value={
-                                                            diagnosis.icd_code
-                                                        }
-                                                        onChange={(event) =>
-                                                            updateDiagnosis(
-                                                                index,
-                                                                'icd_code',
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                        maxLength={50}
-                                                    />
-                                                    <InputError
-                                                        message={
-                                                            form.errors[
-                                                                `diagnoses.${index}.icd_code`
-                                                            ]
-                                                        }
-                                                    />
-                                                </div>
-                                                <div className="grid gap-2">
-                                                    <Label
-                                                        htmlFor={`diagnosis-type-${index}`}
-                                                    >
-                                                        Certainty
-                                                    </Label>
-                                                    <select
-                                                        id={`diagnosis-type-${index}`}
-                                                        value={diagnosis.type}
-                                                        onChange={(event) =>
-                                                            updateDiagnosis(
-                                                                index,
-                                                                'type',
-                                                                event.target
-                                                                    .value,
-                                                            )
-                                                        }
-                                                        className="h-9 rounded-md border border-input bg-background px-3 text-sm"
-                                                    >
-                                                        <option value="provisional">
-                                                            Provisional
-                                                        </option>
-                                                        <option value="confirmed">
-                                                            Confirmed
-                                                        </option>
-                                                    </select>
-                                                    <InputError
-                                                        message={
-                                                            form.errors[
-                                                                `diagnoses.${index}.type`
-                                                            ]
-                                                        }
-                                                    />
-                                                </div>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    className="self-end"
-                                                    onClick={() =>
-                                                        form.setData(
-                                                            'diagnoses',
-                                                            form.data.diagnoses.filter(
-                                                                (
-                                                                    _,
-                                                                    diagnosisIndex,
-                                                                ) =>
-                                                                    diagnosisIndex !==
-                                                                    index,
-                                                            ),
-                                                        )
-                                                    }
-                                                >
-                                                    Remove diagnosis
-                                                </Button>
-                                            </div>
-                                        ),
-                                    )}
-                                </div>
-
-                                <InputError message={visitError} />
-                                <Button
-                                    type="submit"
-                                    disabled={form.processing}
-                                    className="justify-self-start"
-                                >
-                                    {form.processing
-                                        ? 'Saving…'
-                                        : 'Record consultation'}
-                                </Button>
-                            </form>
+                            <FinishConsultationForm
+                                visitId={visit.id}
+                                entries={clinicalEntries}
+                            />
                         ) : (
                             <p className="text-sm text-muted-foreground">
                                 You can review this visit but do not have
@@ -860,7 +439,9 @@ export default function ConsultationShow({
                 {canOrderTests && (
                     <Card>
                         <CardHeader>
-                            <CardTitle>Order a laboratory test</CardTitle>
+                            <CardTitle id="lab-request">
+                                Order a laboratory test
+                            </CardTitle>
                         </CardHeader>
                         <CardContent>
                             {laboratoryServices.length === 0 ? (
@@ -951,7 +532,9 @@ export default function ConsultationShow({
                 {canPrescribe && (
                     <Card>
                         <CardHeader>
-                            <CardTitle>Prescribe medicine</CardTitle>
+                            <CardTitle id="prescription">
+                                Prescribe medicine
+                            </CardTitle>
                         </CardHeader>
                         <CardContent className="grid gap-5">
                             <form
@@ -1269,6 +852,179 @@ export default function ConsultationShow({
                         </CardContent>
                     </Card>
                 )}
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Approved laboratory results</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-3">
+                        {laboratoryResults.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">
+                                No approved laboratory results are available for
+                                this visit.
+                            </p>
+                        ) : (
+                            laboratoryResults.map((result) => (
+                                <div
+                                    key={result.id}
+                                    className="grid gap-2 rounded-md border p-4"
+                                >
+                                    <div className="flex flex-wrap items-start justify-between gap-2">
+                                        <div>
+                                            <h3 className="font-medium">
+                                                {result.test_name}
+                                            </h3>
+                                            <p className="text-sm text-muted-foreground">
+                                                {result.component_name}
+                                                {result.unit
+                                                    ? ` · ${result.unit}`
+                                                    : ''}
+                                            </p>
+                                        </div>
+                                        <Badge>Approved</Badge>
+                                    </div>
+                                    <p className="whitespace-pre-wrap">
+                                        {result.value}
+                                    </p>
+                                    {result.reference_range && (
+                                        <p className="text-sm text-muted-foreground">
+                                            Reference range:{' '}
+                                            {result.reference_range}
+                                        </p>
+                                    )}
+                                    {result.notes && (
+                                        <p className="text-sm whitespace-pre-wrap">
+                                            Notes: {result.notes}
+                                        </p>
+                                    )}
+                                    <p className="text-sm text-muted-foreground">
+                                        Approved by {result.approved_by}
+                                        {' · '}
+                                        {new Date(
+                                            result.approved_at,
+                                        ).toLocaleString()}
+                                    </p>
+                                </div>
+                            ))
+                        )}
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Previous visit history</CardTitle>
+                    </CardHeader>
+                    <CardContent className="grid gap-4">
+                        {visitHistory.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">
+                                No previous visits are recorded.
+                            </p>
+                        ) : (
+                            visitHistory.map((historyVisit) => (
+                                <section
+                                    key={historyVisit.id}
+                                    className="grid gap-3 rounded-md border p-4"
+                                >
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <h2 className="font-medium">
+                                            Visit{' '}
+                                            {new Date(
+                                                historyVisit.started_at,
+                                            ).toLocaleString()}
+                                        </h2>
+                                        <Badge variant="secondary">
+                                            {historyVisit.status}
+                                        </Badge>
+                                    </div>
+
+                                    {historyVisit.consultations.map(
+                                        (consultation, index) => (
+                                            <div
+                                                key={`${consultation.recorded_at}-${index}`}
+                                                className="grid gap-2 text-sm"
+                                            >
+                                                {consultation.chief_complaint && (
+                                                    <p>
+                                                        <strong>
+                                                            Chief complaint:
+                                                        </strong>{' '}
+                                                        {
+                                                            consultation.chief_complaint
+                                                        }
+                                                    </p>
+                                                )}
+                                                {consultation.history && (
+                                                    <p className="whitespace-pre-wrap">
+                                                        <strong>
+                                                            History:
+                                                        </strong>{' '}
+                                                        {consultation.history}
+                                                    </p>
+                                                )}
+                                                {consultation.examination && (
+                                                    <p className="whitespace-pre-wrap">
+                                                        <strong>
+                                                            Examination:
+                                                        </strong>{' '}
+                                                        {
+                                                            consultation.examination
+                                                        }
+                                                    </p>
+                                                )}
+                                                {consultation.assessment && (
+                                                    <p className="whitespace-pre-wrap">
+                                                        <strong>
+                                                            Assessment:
+                                                        </strong>{' '}
+                                                        {
+                                                            consultation.assessment
+                                                        }
+                                                    </p>
+                                                )}
+                                                {consultation.plan && (
+                                                    <p className="whitespace-pre-wrap">
+                                                        <strong>Plan:</strong>{' '}
+                                                        {consultation.plan}
+                                                    </p>
+                                                )}
+                                            </div>
+                                        ),
+                                    )}
+
+                                    {historyVisit.diagnoses.length > 0 && (
+                                        <div className="grid gap-2">
+                                            <h3 className="text-sm font-medium">
+                                                Diagnoses
+                                            </h3>
+                                            {historyVisit.diagnoses.map(
+                                                (diagnosis, index) => (
+                                                    <p
+                                                        key={`${diagnosis.diagnosis}-${index}`}
+                                                        className="text-sm"
+                                                    >
+                                                        {diagnosis.diagnosis}
+                                                        {diagnosis.icd_code
+                                                            ? ` (${diagnosis.icd_code})`
+                                                            : ''}
+                                                        {' · '}
+                                                        {diagnosis.type}
+                                                    </p>
+                                                ),
+                                            )}
+                                        </div>
+                                    )}
+
+                                    {historyVisit.vitals.map((vital, index) => (
+                                        <VitalSummary
+                                            key={`${vital.recorded_at}-${index}`}
+                                            vital={vital}
+                                        />
+                                    ))}
+                                </section>
+                            ))
+                        )}
+                    </CardContent>
+                </Card>
             </div>
         </>
     );

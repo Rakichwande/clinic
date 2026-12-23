@@ -1,34 +1,16 @@
-import { Form, Head, Link } from '@inertiajs/react';
-import { index as patientsIndex } from '@/routes/patients';
-import { index as queueIndex } from '@/routes/queue';
+import { Form, Head, Link, usePage } from '@inertiajs/react';
+import { Search, UserPlus } from 'lucide-react';
+import { useState } from 'react';
+import { PageHeader } from '@/components/page-header';
 import PatientResults from '@/components/patients/patient-results';
+import type { Patient } from '@/components/patients/patient-results';
 import RegisterPatientForm from '@/components/patients/register-patient-form';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { index as patientsIndex } from '@/routes/patients';
+import { index as queueIndex } from '@/routes/queue';
 
-type Patient = {
-    id: string;
-    patient_number: string;
-    name: string;
-    sex: string | null;
-    national_id: string | null;
-    date_of_birth: string | null;
-    age_years: number | null;
-    age_estimated: boolean;
-    phone: string | null;
-};
-
-type Payer = {
-    id: string;
-    name: string;
-    type: string;
-};
-
-type Service = {
-    id: string;
-    name: string;
-};
+type Option = { id: string; name: string };
 
 export default function PatientsIndex({
     patients,
@@ -39,62 +21,82 @@ export default function PatientsIndex({
 }: {
     patients: Patient[];
     search: string;
-    payers: Payer[];
+    payers: Array<Option & { type: string }>;
     cashPayerId: string | null;
-    consultationServices: Service[];
+    consultationServices: Option[];
 }) {
+    const { auth } = usePage().props;
+    const [registering, setRegistering] = useState(false);
+
     return (
         <>
             <Head title="Reception" />
 
-            <div className="grid gap-6">
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Find a patient</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <div className="flex flex-col gap-3 sm:flex-row">
-                            <Form
-                                action={patientsIndex()}
-                                method="get"
-                                className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row"
+            <PageHeader
+                title="Reception"
+                description="Search first. Register only if the patient is not found."
+                actions={
+                    <>
+                        <Button variant="outline" asChild>
+                            <Link href={queueIndex()}>Waiting queue</Link>
+                        </Button>
+                        {auth.canRegisterPatients && (
+                            <Button
+                                variant="outline"
+                                aria-expanded={registering}
+                                onClick={() => setRegistering(!registering)}
                             >
-                                <Input
-                                    name="search"
-                                    aria-label="Search patients"
-                                    placeholder="Name, patient number, national ID, or phone"
-                                    defaultValue={search}
-                                />
-                                <Button type="submit">Search</Button>
-                            </Form>
-                            <Button variant="outline" asChild>
-                                <Link href={queueIndex()}>
-                                    Open the waiting queue
-                                </Link>
+                                <UserPlus />
+                                {registering
+                                    ? 'Close registration'
+                                    : 'New patient'}
                             </Button>
-                        </div>
-                    </CardContent>
-                </Card>
+                        )}
+                    </>
+                }
+            />
 
-                <PatientResults
-                    patients={patients}
-                    search={search}
-                    payers={payers}
-                    cashPayerId={cashPayerId}
-                    consultationServices={consultationServices}
-                />
+            <Form
+                action={patientsIndex()}
+                method="get"
+                onSuccess={() => setRegistering(false)}
+                className="flex max-w-3xl gap-2"
+            >
+                <div className="relative flex-1">
+                    <Search
+                        className="pointer-events-none absolute top-4 left-4 size-4 text-muted-foreground"
+                        aria-hidden="true"
+                    />
+                    <Input
+                        key={search}
+                        name="search"
+                        autoFocus
+                        aria-label="Search patients"
+                        placeholder="Name, patient number, ID number or phone"
+                        defaultValue={search}
+                        className="h-12 bg-card pl-11"
+                    />
+                </div>
+                <Button type="submit" className="h-12 px-6">
+                    Search
+                </Button>
+            </Form>
 
-                <RegisterPatientForm />
-            </div>
+            <PatientResults
+                patients={patients}
+                search={search}
+                payers={payers}
+                cashPayerId={cashPayerId}
+                consultationServices={consultationServices}
+            />
+
+            {auth.canRegisterPatients && registering && (
+                <RegisterPatientForm onDone={() => setRegistering(false)} />
+            )}
         </>
     );
 }
 
 PatientsIndex.layout = {
-    breadcrumbs: [
-        {
-            title: 'Reception',
-            href: patientsIndex(),
-        },
-    ],
+    breadcrumbs: [{ title: 'Reception', href: patientsIndex() }],
 };

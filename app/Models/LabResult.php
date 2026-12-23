@@ -54,6 +54,7 @@ class LabResult extends Model
         return $this->belongsTo(Order::class);
     }
 
+    /** @return BelongsTo<TestComponent, $this> */
     public function testComponent(): BelongsTo
     {
         return $this->belongsTo(TestComponent::class);
