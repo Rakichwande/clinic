@@ -3,6 +3,7 @@
 namespace App\Actions\Queue;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\User;
@@ -37,6 +38,23 @@ class SendToQueue
                 ->exists()) {
                 throw ValidationException::withMessages([
                     'visit' => 'This visit is already in the queue.',
+                ]);
+            }
+
+            // Lock the patient so two desks cannot queue them at once.
+            Patient::query()
+                ->where('facility_id', $actor->facility_id)
+                ->whereKey($lockedVisit->patient_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (QueueEntry::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('patient_id', $lockedVisit->patient_id)
+                ->whereIn('status', ['waiting', 'triaged'])
+                ->exists()) {
+                throw ValidationException::withMessages([
+                    'visit' => 'This patient is already in the queue.',
                 ]);
             }
 

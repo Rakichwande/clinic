@@ -6,6 +6,7 @@ use App\Actions\Patients\RegisterPatient;
 use App\Http\Requests\StorePatientRequest;
 use App\Models\Patient;
 use App\Models\Payer;
+use App\Models\QueueEntry;
 use App\Models\Service;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -53,6 +54,15 @@ class PatientController extends Controller
                     'age_estimated',
                     'phone',
                 ]);
+
+            $queued = QueueEntry::query()
+                ->where('facility_id', $facilityId)
+                ->whereIn('patient_id', $patients->pluck('id'))
+                ->whereIn('status', ['waiting', 'triaged'])
+                ->pluck('patient_id')
+                ->flip();
+
+            $patients->each(fn (Patient $patient) => $patient->setAttribute('in_queue', $queued->has($patient->id)));
         }
 
         return Inertia::render('patients/index', [

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -48,7 +49,13 @@ class StoreUserRequest extends FormRequest
             'role_id' => [
                 'required',
                 'uuid',
-                Rule::exists('roles', 'id')->where('facility_id', $facilityId),
+                Rule::exists('roles', 'id')->where(function ($query) use ($facilityId): void {
+                    $query->where('facility_id', $facilityId);
+
+                    if (! $this->user()->isAdmin()) {
+                        $query->where('name', '!=', Role::ADMIN);
+                    }
+                }),
             ],
             'password' => ['required', 'string', 'confirmed', Password::defaults()],
             'password_confirmation' => ['required', 'string'],

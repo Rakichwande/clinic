@@ -59,6 +59,17 @@ class HandleInertiaRequests extends Middleware
                 $request->session()->forget('room_id');
             }
 
+            // With only one triage room there is nothing to choose.
+            $triageRooms = $rooms->where('type', 'triage');
+
+            if ($selectedRoom === null
+                && $request->routeIs('triage.index')
+                && $user->can('triage.record')
+                && $triageRooms->count() === 1) {
+                $selectedRoom = $triageRooms->first();
+                $request->session()->put('room_id', $selectedRoom->id);
+            }
+
             $currentRoom = $selectedRoom === null ? null : [
                 'id' => $selectedRoom->id,
                 'name' => $selectedRoom->name,
@@ -71,6 +82,10 @@ class HandleInertiaRequests extends Middleware
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'canRegisterPatients' => $request->user()?->can('patients.create') ?? false,
+                'canStartVisits' => ($request->user()?->can('visits.create') ?? false)
+                    && ($request->user()?->can('queue.send') ?? false),
+                'canAddCharges' => $request->user()?->can('charges.create') ?? false,
                 'canViewPatients' => $request->user()?->can('patients.view') ?? false,
                 'canViewQueue' => $request->user()?->can('queue.view') ?? false,
                 'canViewTriage' => $request->user()?->can('triage.view') ?? false,

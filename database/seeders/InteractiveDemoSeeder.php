@@ -111,8 +111,14 @@ class InteractiveDemoSeeder extends Seeder
             && is_string($database)
             && strcasecmp($database, 'clinic') === 0;
 
+        // SQLite is configured with a file path, so the name check above never matches it.
+        $isLocalDefaultSqlite = app()->environment('local')
+            && $driver === 'sqlite'
+            && $database === database_path('database.sqlite');
+
         if (
             ! $isTestingInMemory
+            && ! $isLocalDefaultSqlite
             && ! $isLocalClinicDatabase
             && (! is_string($database) || preg_match(self::DEMO_DATABASE_PATTERN, $database) !== 1)
         ) {

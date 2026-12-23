@@ -60,7 +60,18 @@ class User extends Authenticatable implements MustVerifyEmail
 
         return $role !== null
             && $role->facility_id === $this->facility_id
-            && in_array($permission, $role->permissions, true);
+            && ($role->name === Role::ADMIN
+                || in_array($permission, $role->permissions, true));
+    }
+
+    public function isAdmin(): bool
+    {
+        $role = $this->role;
+
+        return $this->is_active
+            && $role !== null
+            && $role->facility_id === $this->facility_id
+            && $role->name === Role::ADMIN;
     }
 
     /**

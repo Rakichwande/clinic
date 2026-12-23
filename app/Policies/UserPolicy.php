@@ -26,6 +26,7 @@ class UserPolicy
     {
         return $user->is_active
             && $user->hasPermissionTo('users.update')
+            && ($user->isAdmin() || ! $model->isAdmin())
             && $model->facility_id === $user->facility_id;
     }
 
@@ -33,6 +34,7 @@ class UserPolicy
     {
         return $user->is_active
             && $user->hasPermissionTo('users.reset_password')
+            && ($user->isAdmin() || ! $model->isAdmin())
             && $model->facility_id === $user->facility_id;
     }
 }
