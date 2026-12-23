@@ -8,10 +8,10 @@ Use this checklist to test Phase 1 from the users' point of view.
 2. Open a terminal in the project folder.
 3. Run:
 
-    ```powershell
-    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
-    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
-    ```
+   ```powershell
+   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
+   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
+   ```
 
 4. Open the address printed by Artisan, normally `http://127.0.0.1:8000`.
 5. Confirm the application opens without an error.
@@ -30,16 +30,16 @@ It is safe to run again: it updates these named demo records and does not delete
 
 All seeded users use the requested test password `1234`.
 
-| Facility code | Branch code | Username        | Role / use                              | Password |
-| ------------- | ----------- | --------------- | --------------------------------------- | -------- |
-| `DEMO-SS-01`  | `MAIN`      | `demo.admin`    | All user-management permissions         | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.viewer`   | View users                              | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.creator`  | View and create users                   | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.editor`   | View and update users                   | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.password` | View, update, and reset passwords       | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.noview`   | No user-management permissions          | `1234`   |
-| `DEMO-SS-01`  | `MAIN`      | `demo.inactive` | Inactive account; login rejection check | `1234`   |
-| `DEMO-SS-02`  | `OTHER`     | `other.admin`   | Other facility; isolation check         | `1234`   |
+| Facility code | Branch code | Username | Role / use | Password |
+| --- | --- | --- | --- | --- |
+| `DEMO-SS-01` | `MAIN` | `demo.admin` | All user-management permissions | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.viewer` | View users | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.creator` | View and create users | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.editor` | View and update users | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.password` | View, update, and reset passwords | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.noview` | No user-management permissions | `1234` |
+| `DEMO-SS-01` | `MAIN` | `demo.inactive` | Inactive account; login rejection check | `1234` |
+| `DEMO-SS-02` | `OTHER` | `other.admin` | Other facility; isolation check | `1234` |
 
 These are weak, shared acceptance-test credentials. Do not use them for real staff accounts or leave them in a production database.
 
@@ -65,11 +65,11 @@ Pass when:
 
 Log in with the seeded users for each permission set:
 
-| Role            | Permission                                           |
-| --------------- | ---------------------------------------------------- |
-| `demo.viewer`   | `users.view`                                         |
-| `demo.creator`  | `users.view`, `users.create`                         |
-| `demo.editor`   | `users.view`, `users.update`                         |
+| Role | Permission |
+| --- | --- |
+| `demo.viewer` | `users.view` |
+| `demo.creator` | `users.view`, `users.create` |
+| `demo.editor` | `users.view`, `users.update` |
 | `demo.password` | `users.view`, `users.update`, `users.reset_password` |
 
 Pass when:
@@ -164,17 +164,17 @@ Pass when all six user management tests pass.
 
 ## 10. Record the result
 
-| Test area                               | Pass | Fail | Notes |
-| --------------------------------------- | ---- | ---- | ----- |
-| Application starts                      |      |      |       |
-| Login                                   |      |      |       |
-| Logout                                  |      |      |       |
-| Role permissions                        |      |      |       |
-| User creation                           |      |      |       |
-| Duplicate and cross-facility validation |      |      |       |
-| User editing                            |      |      |       |
-| Password reset                          |      |      |       |
-| Facility isolation                      |      |      |       |
-| Automated MySQL test                    |      |      |       |
+| Test area | Pass | Fail | Notes |
+| --- | --- | --- | --- |
+| Application starts | | | |
+| Login | | | |
+| Logout | | | |
+| Role permissions | | | |
+| User creation | | | |
+| Duplicate and cross-facility validation | | | |
+| User editing | | | |
+| Password reset | | | |
+| Facility isolation | | | |
+| Automated MySQL test | | | |
 
 Do not mark Phase 1 complete until every failure is resolved or explicitly accepted by the clinic administrator.

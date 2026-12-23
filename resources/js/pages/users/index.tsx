@@ -56,25 +56,14 @@ export default function UsersIndex({
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label htmlFor="username">
-                                            Username
-                                        </Label>
-                                        <Input
-                                            id="username"
-                                            name="username"
-                                            required
-                                            autoComplete="username"
-                                        />
+                                        <Label htmlFor="username">Username</Label>
+                                        <Input id="username" name="username" required autoComplete="username" />
                                         <InputError message={errors.username} />
                                     </div>
 
                                     <div className="grid gap-2">
                                         <Label htmlFor="email">Email</Label>
-                                        <Input
-                                            id="email"
-                                            name="email"
-                                            type="email"
-                                        />
+                                        <Input id="email" name="email" type="email" />
                                         <InputError message={errors.email} />
                                     </div>
 
@@ -84,16 +73,11 @@ export default function UsersIndex({
                                             id="role_id"
                                             name="role_id"
                                             required
-                                            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                                            className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
                                         >
-                                            <option value="">
-                                                Select role
-                                            </option>
+                                            <option value="">Select role</option>
                                             {roles.map((role) => (
-                                                <option
-                                                    key={role.id}
-                                                    value={role.id}
-                                                >
+                                                <option key={role.id} value={role.id}>
                                                     {role.name}
                                                 </option>
                                             ))}
@@ -102,55 +86,24 @@ export default function UsersIndex({
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label htmlFor="password">
-                                            Password
-                                        </Label>
-                                        <Input
-                                            id="password"
-                                            name="password"
-                                            type="password"
-                                            required
-                                            autoComplete="new-password"
-                                        />
+                                        <Label htmlFor="password">Password</Label>
+                                        <Input id="password" name="password" type="password" required autoComplete="new-password" />
                                         <InputError message={errors.password} />
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label htmlFor="password_confirmation">
-                                            Confirm password
-                                        </Label>
-                                        <Input
-                                            id="password_confirmation"
-                                            name="password_confirmation"
-                                            type="password"
-                                            required
-                                            autoComplete="new-password"
-                                        />
-                                        <InputError
-                                            message={
-                                                errors.password_confirmation
-                                            }
-                                        />
+                                        <Label htmlFor="password_confirmation">Confirm password</Label>
+                                        <Input id="password_confirmation" name="password_confirmation" type="password" required autoComplete="new-password" />
+                                        <InputError message={errors.password_confirmation} />
                                     </div>
 
                                     <label className="flex items-center gap-2 text-sm">
-                                        <input
-                                            type="hidden"
-                                            name="is_active"
-                                            value="0"
-                                        />
-                                        <input
-                                            type="checkbox"
-                                            name="is_active"
-                                            value="1"
-                                            defaultChecked
-                                        />
+                                        <input type="hidden" name="is_active" value="0" />
+                                        <input type="checkbox" name="is_active" value="1" defaultChecked />
                                         Active
                                     </label>
 
-                                    <Button disabled={processing}>
-                                        Create user
-                                    </Button>
+                                    <Button disabled={processing}>Create user</Button>
                                 </>
                             )}
                         </Form>
@@ -165,69 +118,32 @@ export default function UsersIndex({
                         <table className="w-full text-left text-sm">
                             <thead className="border-b">
                                 <tr>
-                                    <th className="py-3 pr-4 font-medium">
-                                        Name
-                                    </th>
-                                    <th className="py-3 pr-4 font-medium">
-                                        Username
-                                    </th>
-                                    <th className="py-3 pr-4 font-medium">
-                                        Role
-                                    </th>
-                                    <th className="py-3 pr-4 font-medium">
-                                        Status
-                                    </th>
+                                    <th className="py-3 pr-4 font-medium">Name</th>
+                                    <th className="py-3 pr-4 font-medium">Username</th>
+                                    <th className="py-3 pr-4 font-medium">Role</th>
+                                    <th className="py-3 pr-4 font-medium">Status</th>
                                     <th className="py-3 font-medium">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {users.map((user) => (
-                                    <tr
-                                        key={user.id}
-                                        className="border-b last:border-0"
-                                    >
+                                    <tr key={user.id} className="border-b last:border-0">
                                         <td className="py-3 pr-4">
-                                            <div className="font-medium">
-                                                {user.name}
-                                            </div>
+                                            <div className="font-medium">{user.name}</div>
                                             {user.email && (
-                                                <div className="text-muted-foreground">
-                                                    {user.email}
-                                                </div>
+                                                <div className="text-muted-foreground">{user.email}</div>
                                             )}
                                         </td>
+                                        <td className="py-3 pr-4">{user.username}</td>
+                                        <td className="py-3 pr-4">{user.role.name ?? '-'}</td>
                                         <td className="py-3 pr-4">
-                                            {user.username}
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            {user.role.name ?? '-'}
-                                        </td>
-                                        <td className="py-3 pr-4">
-                                            <Badge
-                                                variant={
-                                                    user.is_active
-                                                        ? 'default'
-                                                        : 'secondary'
-                                                }
-                                            >
-                                                {user.is_active
-                                                    ? 'Active'
-                                                    : 'Inactive'}
+                                            <Badge variant={user.is_active ? 'default' : 'secondary'}>
+                                                {user.is_active ? 'Active' : 'Inactive'}
                                             </Badge>
                                         </td>
                                         <td className="py-3">
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                asChild
-                                            >
-                                                <Link
-                                                    href={UserController.edit(
-                                                        user,
-                                                    )}
-                                                >
-                                                    Edit
-                                                </Link>
+                                            <Button variant="outline" size="sm" asChild>
+                                                <Link href={UserController.edit(user)}>Edit</Link>
                                             </Button>
                                         </td>
                                     </tr>

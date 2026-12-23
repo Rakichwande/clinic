@@ -1,14 +1,12 @@
 # Progress
 
 ## Phase 0: discovery and setup
-
 - [ ] Interview a South Sudanese clinician or clinic manager
 - [ ] Collect forms, price list, drug list, common lab tests
 - [ ] Confirm the patient flow and screen sketches
 - [ ] Install Laravel, MySQL and Git; first commit
 
 ## Phase 1: access
-
 - [ SKIPPED :USE clinic] Set up a MySQL test database for Pest
 - [x] Migrations: facilities, branches, roles; change users and sessions to UUIDs
 - [x] Models and the BelongsToFacility trait (not on User)
@@ -17,7 +15,6 @@
 - [x] User management controller, requests, policy and page
 
 ## Phase 2: reception and queue
-
 - [x] Migrations: patients, visits, queue_entries, payers, services, prices, charges
 - [x] Patient and Visit models
 - [x] RegisterPatient action with a locked per-facility patient number
@@ -26,7 +23,6 @@
 - [x] Patient search, registration and queue pages
 
 ## Phase 3: triage and consultation
-
 - [x] Migrations: vitals, consultations, diagnoses, orders, products, batches, prescriptions
 - [x] RecordVitals action and triage page
 - [x] Consultation notes, diagnoses and visit history
@@ -34,14 +30,12 @@
 - [x] Prescribe action and prescription form
 
 ## Phase 4: laboratory
-
 - [x] Migrations: test_components, lab_results
 - [x] Lab request list and sample collection
 - [x] EnterResult action and result form
 - [x] ApproveResults action and return to the doctor
 
 ## Phase 5: billing
-
 - [x] Migrations: invoices, invoice_items, payments, exchange_rates
 - [x] CreateInvoice and TakePayment actions
 - [x] VoidItem action and InvoicePolicy
@@ -49,15 +43,14 @@
 - [x] Hold cash patients' lab tests until paid (emergencies excepted)
 - [x] Shift cash count
 
-## Phase 6: pharmacy
 
+## Phase 6: pharmacy
 - [x] Migration: stock_movements
 - [x] ReceiveStock and AdjustStock actions
 - [x] Dispense action
 - [x] Pharmacy page with expiry and reorder alerts
 
 ## Phase 7: release
-
 - [ ] Local server setup guide with automatic start
 - [ ] Daily backup to an external drive
 - [ ] Test a restore on a second machine
@@ -65,7 +58,6 @@
 - [ ] Pilot beside paper and list problems
 
 ## Decisions and notes
-
 - Phase 2 reception and queue acceptance checklist: docs/PHASE-2-RECEPTION-QUEUE.md
 - Phase 4 laboratory workflow and acceptance instructions: docs/PHASE-4-LABORATORY.md
 - Phase 5 billing workflow and acceptance instructions: docs/PHASE-5-BILLING.md

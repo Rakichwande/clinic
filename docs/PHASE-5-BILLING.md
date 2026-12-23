@@ -11,29 +11,27 @@ facility and branch.
    the active `php.ini` and restart the PHP process.
 3. From the project folder, apply pending migrations and start Laravel:
 
-    ```powershell
-    php artisan migrate --no-interaction
-    php artisan serve
-    ```
+   ```powershell
+   php artisan migrate --no-interaction
+   php artisan serve
+   ```
 
-    Phase 5 adds billing tables and cash-shift tracking. Do not accept billing
-    transactions until the migrations have succeeded.
-
+   Phase 5 adds billing tables and cash-shift tracking. Do not accept billing
+   transactions until the migrations have succeeded.
 4. Configure active services and current prices for the clinic's payers and
    currencies. Charges are created by the visit, test-order, and other clinic
    workflows; billing snapshots pending charges onto an invoice.
 5. Configure facility roles with the required permissions:
 
-    - Billing staff: `billing.view`, `billing.create_invoice`, and
-      `billing.take_payment`.
-    - Cashiers opening or closing a cash drawer: `billing.shift.open` and
-      `billing.shift.close`.
-    - Users voiding an invoice item in application workflows:
-      `billing.void_item`.
-    - Laboratory staff also need their applicable `laboratory.*` permissions.
+   - Billing staff: `billing.view`, `billing.create_invoice`, and
+     `billing.take_payment`.
+   - Cashiers opening or closing a cash drawer: `billing.shift.open` and
+     `billing.shift.close`.
+   - Users voiding an invoice item in application workflows:
+     `billing.void_item`.
+   - Laboratory staff also need their applicable `laboratory.*` permissions.
 
-    Only users with `billing.view` see the Billing navigation link.
-
+   Only users with `billing.view` see the Billing navigation link.
 6. Cash payment recording requires an open shift for the invoice's branch.
    Open the shift from Billing and enter the physical opening balances in SSP
    and USD.

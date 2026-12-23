@@ -24,7 +24,9 @@ export default function Login({ status }: Props) {
                 {({ processing, errors }) => (
                     <div className="grid gap-6">
                         <div className="grid gap-2">
-                            <Label htmlFor="facility_code">Facility code</Label>
+                            <Label htmlFor="facility_code">
+                                Facility code
+                            </Label>
                             <Input
                                 id="facility_code"
                                 type="text"

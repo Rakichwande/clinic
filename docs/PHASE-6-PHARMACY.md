@@ -9,14 +9,13 @@ expiry alerts, and reorder alerts.
 2. Make sure a current database backup is available before applying migrations.
    Apply pending migrations without using `migrate:fresh`:
 
-    ```powershell
-    php artisan migrate --no-interaction
-    php artisan serve
-    ```
+   ```powershell
+   php artisan migrate --no-interaction
+   php artisan serve
+   ```
 
-    Phase 6 adds `stock_movements`, which depends on the existing products,
-    batches, prescriptions, users, and facilities tables.
-
+   Phase 6 adds `stock_movements`, which depends on the existing products,
+   batches, prescriptions, users, and facilities tables.
 3. Configure the facility's medicine catalog, including each product's unit
    and reorder level. A reorder level of zero is treated as unconfigured and
    does not generate a reorder alert. There is currently no product-management

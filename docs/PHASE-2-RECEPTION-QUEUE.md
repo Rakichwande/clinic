@@ -8,10 +8,10 @@ Use this checklist to test Phase 2 from the clinic user's point of view.
 2. Open a terminal in the project folder.
 3. Run:
 
-    ```powershell
-    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
-    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
-    ```
+   ```powershell
+   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
+   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
+   ```
 
 4. Open `http://127.0.0.1:8000`.
 5. Log in with a staff account that has reception and queue permissions.

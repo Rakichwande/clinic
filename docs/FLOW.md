@@ -1,5 +1,4 @@
 # Outpatient flow
-
 1. Reception: search, register, start visit, add consultation fee.
 2. Cashier: cash patients pay; sponsored patients go straight to triage.
 3. Nurse: vitals.
