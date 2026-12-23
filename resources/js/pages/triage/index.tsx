@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { LatestVitalsPanel } from '@/components/triage/latest-vitals-panel';
+import { PageHeader } from '@/components/page-header';
 import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
 import { QueueBrowser } from '@/components/triage/queue-browser';
 import { VitalsForm } from '@/components/triage/vitals-form';
@@ -32,29 +33,26 @@ export default function TriageIndex({
             <Head title="Triage" />
 
             <div className="grid gap-6">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="grid gap-1">
-                        <h1 className="text-2xl font-semibold">Triage</h1>
-                        <p className="text-sm text-muted-foreground">
-                            Review the patients in your triage room and record
-                            their measurements.
-                        </p>
-                    </div>
-                    {canViewConsultations && (
-                        <Button variant="outline" asChild>
-                            <Link href={consultationsIndex()}>
-                                Doctor consultation queue
-                            </Link>
-                        </Button>
-                    )}
-                </div>
+                <PageHeader
+                    title="Triage"
+                    description="Select a patient, then record their measurements."
+                    actions={
+                        canViewConsultations && (
+                            <Button variant="outline" asChild>
+                                <Link href={consultationsIndex()}>
+                                    Doctor consultation queue
+                                </Link>
+                            </Button>
+                        )
+                    }
+                />
 
                 {!isSignedInToTriageRoom ? (
                     <Card>
                         <CardContent className="py-10 text-center">
                             <p className="font-medium">
-                                Sign in to a triage room using the Room button
-                                in the header to view its patients.
+                                Choose a triage room with the Room button at the
+                                top right to see its patients.
                             </p>
                         </CardContent>
                     </Card>
