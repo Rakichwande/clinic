@@ -3,12 +3,14 @@
 use App\Http\Controllers\BillingController;
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ConsultationController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
+use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
@@ -20,10 +22,10 @@ Route::bind('user', fn (string $value): User => User::query()
     ->whereKey($value)
     ->firstOrFail());
 
-Route::inertia('/', 'welcome')->name('home');
+Route::redirect('/', '/dashboard')->name('home');
 
 Route::middleware(['auth'])->group(function () {
-    Route::inertia('dashboard', 'dashboard')->name('dashboard');
+    Route::get('dashboard', DashboardController::class)->name('dashboard');
     Route::redirect('reception', '/patients')->name('reception.index');
 
     Route::get('patients', [PatientController::class, 'index'])->name('patients.index');
@@ -31,9 +33,13 @@ Route::middleware(['auth'])->group(function () {
     Route::post('patients/{patient}/visits', [VisitController::class, 'store'])
         ->name('patients.visits.store');
     Route::get('queue', [QueueController::class, 'index'])->name('queue.index');
+    Route::post('rooms/sign-in', [RoomController::class, 'store'])->name('rooms.sign-in');
     Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
     Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])
         ->name('visits.vitals.store');
+    Route::post('visits/{visit}/queue/move', [TriageController::class, 'move'])
+        ->middleware('can:triage.record')
+        ->name('visits.queue.move');
     Route::get('consultations', [ConsultationController::class, 'index'])
         ->name('consultations.index');
     Route::get('laboratory', [LaboratoryController::class, 'index'])

@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Room;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -35,15 +36,56 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $rooms = collect();
+        $currentRoom = null;
+        $user = $request->user();
+        $branchId = $request->session()->get('branch_id');
+
+        if ($user !== null && is_string($branchId)) {
+            $rooms = Room::query()
+                ->where('facility_id', $user->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->orderBy('id')
+                ->get(['id', 'name', 'type']);
+
+            $currentRoomId = $request->session()->get('room_id');
+            $selectedRoom = is_string($currentRoomId)
+                ? $rooms->firstWhere('id', $currentRoomId)
+                : null;
+
+            if (is_string($currentRoomId) && $selectedRoom === null) {
+                $request->session()->forget('room_id');
+            }
+
+            $currentRoom = $selectedRoom === null ? null : [
+                'id' => $selectedRoom->id,
+                'name' => $selectedRoom->name,
+                'type' => $selectedRoom->type,
+            ];
+        }
+
         return [
             ...parent::share($request),
             'name' => config('app.name'),
             'auth' => [
                 'user' => $request->user(),
+                'canViewPatients' => $request->user()?->can('patients.view') ?? false,
+                'canViewQueue' => $request->user()?->can('queue.view') ?? false,
+                'canViewTriage' => $request->user()?->can('triage.view') ?? false,
+                'canViewConsultations' => $request->user()?->can('consultations.view') ?? false,
+                'canViewUsers' => $request->user()?->can('users.view') ?? false,
                 'canViewLaboratory' => $request->user()?->can('laboratory.view') ?? false,
                 'canViewBilling' => $request->user()?->can('billing.view') ?? false,
                 'canViewPharmacy' => $request->user()?->can('pharmacy.view') ?? false,
             ],
+            'rooms' => $rooms->map(fn (Room $room): array => [
+                'id' => $room->id,
+                'name' => $room->name,
+                'type' => $room->type,
+            ])->all(),
+            'currentRoom' => $currentRoom,
             'sidebarOpen' => ! $request->hasCookie('sidebar_state') || $request->cookie('sidebar_state') === 'true',
         ];
     }

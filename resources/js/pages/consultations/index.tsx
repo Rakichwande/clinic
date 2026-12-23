@@ -2,12 +2,7 @@ import { Head, Link } from '@inertiajs/react';
 import ConsultationController from '@/actions/App/Http/Controllers/ConsultationController';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-    Card,
-    CardContent,
-    CardHeader,
-    CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { index as consultationsIndex } from '@/routes/consultations';
 
 type QueueEntry = {
@@ -37,9 +32,11 @@ type PaginatedQueue = {
 
 export default function ConsultationsIndex({
     queueEntries,
+    isSignedInToConsultationRoom,
     canRecordConsultation,
 }: {
     queueEntries: PaginatedQueue;
+    isSignedInToConsultationRoom: boolean;
     canRecordConsultation: boolean;
 }) {
     return (
@@ -57,13 +54,20 @@ export default function ConsultationsIndex({
                         </p>
                     </div>
                     <Button variant="outline" asChild>
-                        <Link href={consultationsIndex()}>
-                            Refresh queue
-                        </Link>
+                        <Link href={consultationsIndex()}>Refresh queue</Link>
                     </Button>
                 </div>
 
-                {queueEntries.data.length === 0 ? (
+                {!isSignedInToConsultationRoom ? (
+                    <Card>
+                        <CardContent className="py-10 text-center">
+                            <p className="font-medium">
+                                Sign in to a consultation room using the Room
+                                button in the header to view its patients.
+                            </p>
+                        </CardContent>
+                    </Card>
+                ) : queueEntries.data.length === 0 ? (
                     <Card>
                         <CardContent className="py-10 text-center">
                             <p className="font-medium">

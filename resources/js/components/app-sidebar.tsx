@@ -1,16 +1,15 @@
 import { Link, usePage } from '@inertiajs/react';
 import {
-    BookOpen,
+    Activity,
     ClipboardList,
-    FolderGit2,
     LayoutGrid,
     ListOrdered,
     Package,
     Receipt,
+    Stethoscope,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
-import { NavFooter } from '@/components/nav-footer';
 import { NavMain } from '@/components/nav-main';
 import { NavUser } from '@/components/nav-user';
 import {
@@ -24,59 +23,58 @@ import {
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
 import { index as billingIndex } from '@/routes/billing';
+import { index as consultationsIndex } from '@/routes/consultations';
 import { index as laboratoryIndex } from '@/routes/laboratory';
 import { index as patientsIndex } from '@/routes/patients';
 import { index as pharmacyIndex } from '@/routes/pharmacy';
 import { index as queueIndex } from '@/routes/queue';
+import { index as triageIndex } from '@/routes/triage';
 import { index as usersIndex } from '@/routes/users';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: LayoutGrid,
-    },
-    {
-        title: 'Users',
-        href: usersIndex(),
-        icon: Users,
-    },
-    {
-        title: 'Reception',
-        href: patientsIndex(),
-        icon: Users,
-    },
-    {
-        title: 'Queue',
-        href: queueIndex(),
-        icon: ListOrdered,
-    },
-];
-
-const footerNavItems: NavItem[] = [
-    {
-        title: 'Repository',
-        href: 'https://github.com/laravel/react-starter-kit',
-        icon: FolderGit2,
-    },
-    {
-        title: 'Documentation',
-        href: 'https://laravel.com/docs/starter-kits#react',
-        icon: BookOpen,
-    },
-];
+const dashboardNavItem: NavItem = {
+    title: 'Dashboard',
+    href: dashboard(),
+    icon: LayoutGrid,
+};
 
 export function AppSidebar() {
     const { auth } = usePage().props;
-    const navItems = [
-        ...mainNavItems,
-        ...(auth.canViewBilling
+    const navItems: NavItem[] = [
+        dashboardNavItem,
+        ...(auth.canViewPatients
             ? [
                   {
-                      title: 'Billing',
-                      href: billingIndex(),
-                      icon: Receipt,
+                      title: 'Reception',
+                      href: patientsIndex(),
+                      icon: Users,
+                  },
+              ]
+            : []),
+        ...(auth.canViewQueue
+            ? [
+                  {
+                      title: 'Queue',
+                      href: queueIndex(),
+                      icon: ListOrdered,
+                  },
+              ]
+            : []),
+        ...(auth.canViewTriage
+            ? [
+                  {
+                      title: 'Triage',
+                      href: triageIndex(),
+                      icon: Activity,
+                  },
+              ]
+            : []),
+        ...(auth.canViewConsultations
+            ? [
+                  {
+                      title: 'Consultations',
+                      href: consultationsIndex(),
+                      icon: Stethoscope,
                   },
               ]
             : []),
@@ -89,12 +87,30 @@ export function AppSidebar() {
                   },
               ]
             : []),
+        ...(auth.canViewBilling
+            ? [
+                  {
+                      title: 'Billing',
+                      href: billingIndex(),
+                      icon: Receipt,
+                  },
+              ]
+            : []),
         ...(auth.canViewPharmacy
             ? [
                   {
                       title: 'Pharmacy',
                       href: pharmacyIndex(),
                       icon: Package,
+                  },
+              ]
+            : []),
+        ...(auth.canViewUsers
+            ? [
+                  {
+                      title: 'Users',
+                      href: usersIndex(),
+                      icon: Users,
                   },
               ]
             : []),
@@ -119,7 +135,6 @@ export function AppSidebar() {
             </SidebarContent>
 
             <SidebarFooter>
-                <NavFooter items={footerNavItems} className="mt-auto" />
                 <NavUser />
             </SidebarFooter>
         </Sidebar>
