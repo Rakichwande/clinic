@@ -7,26 +7,27 @@ Use this guide to configure and manually verify the laboratory workflow.
 1. Start Laragon and ensure MySQL is running.
 2. From the project folder, apply any pending migrations and start Laravel:
 
-   ```powershell
-   php artisan migrate --no-interaction
-   php artisan serve
-   ```
+    ```powershell
+    php artisan migrate --no-interaction
+    php artisan serve
+    ```
 
 3. Ensure each laboratory service is active and has a current price for the
    patient's payer. Test orders create their visit charge when ordered.
 4. Configure active `test_components` for each laboratory service, including
    the component name and any clinic-approved unit and reference range.
 
-   The current application does not include a screen for managing test
-   components. Do not invent reference ranges; have the clinic's authorized
-   staff confirm the component configuration before using it for patient care.
+    The current application does not include a screen for managing test
+    components. Do not invent reference ranges; have the clinic's authorized
+    staff confirm the component configuration before using it for patient care.
+
 5. Ensure staff have the appropriate facility role permissions:
 
-   - Laboratory staff: `laboratory.view`, `laboratory.collect`,
-     `laboratory.results.enter`, and `laboratory.results.approve` as needed.
-   - Doctors: `consultations.view`.
+    - Laboratory staff: `laboratory.view`, `laboratory.collect`,
+      `laboratory.results.enter`, and `laboratory.results.approve` as needed.
+    - Doctors: `consultations.view`.
 
-   Only users with `laboratory.view` see the Laboratory navigation link.
+    Only users with `laboratory.view` see the Laboratory navigation link.
 
 ## 2. Create and find a laboratory request
 

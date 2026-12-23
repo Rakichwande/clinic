@@ -8,10 +8,10 @@ Use this checklist to test Phase 3 from the clinic user's point of view.
 2. Open a terminal in the project folder.
 3. Run:
 
-   ```powershell
-   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
-   C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
-   ```
+    ```powershell
+    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan migrate
+    C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe artisan serve
+    ```
 
 4. Open `http://127.0.0.1:8000`.
 5. Log in with a staff account that has triage and consultation permissions.
@@ -155,18 +155,18 @@ npm run build
 
 ## 9. Record the result
 
-| Test area | Pass | Fail | Notes |
-| --- | --- | --- | --- |
-| Triage list and vitals | | | |
-| Clinician-approved abnormal ranges | | | |
-| Consultation history | | | |
-| Consultation notes and diagnoses | | | |
-| Laboratory test orders | | | |
-| Stocked prescriptions | | | |
-| External printable prescriptions | | | |
-| Facility isolation | | | |
-| Permissions | | | |
-| Automated MySQL tests | | | |
-| Frontend checks | | | |
+| Test area                          | Pass | Fail | Notes |
+| ---------------------------------- | ---- | ---- | ----- |
+| Triage list and vitals             |      |      |       |
+| Clinician-approved abnormal ranges |      |      |       |
+| Consultation history               |      |      |       |
+| Consultation notes and diagnoses   |      |      |       |
+| Laboratory test orders             |      |      |       |
+| Stocked prescriptions              |      |      |       |
+| External printable prescriptions   |      |      |       |
+| Facility isolation                 |      |      |       |
+| Permissions                        |      |      |       |
+| Automated MySQL tests              |      |      |       |
+| Frontend checks                    |      |      |       |
 
 Do not mark Phase 3 complete until MySQL is running and all relevant automated checks pass.

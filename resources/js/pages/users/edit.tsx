@@ -22,7 +22,13 @@ type User = {
     is_active: boolean;
 };
 
-export default function EditUser({ user, roles }: { user: User; roles: Role[] }) {
+export default function EditUser({
+    user,
+    roles,
+}: {
+    user: User;
+    roles: Role[];
+}) {
     return (
         <>
             <Head title={`Edit ${user.name}`} />
@@ -32,7 +38,11 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                     <CardHeader>
                         <div className="flex items-center justify-between">
                             <CardTitle>Edit user</CardTitle>
-                            <Badge variant={user.is_active ? 'default' : 'secondary'}>
+                            <Badge
+                                variant={
+                                    user.is_active ? 'default' : 'secondary'
+                                }
+                            >
                                 {user.is_active ? 'Active' : 'Inactive'}
                             </Badge>
                         </div>
@@ -46,19 +56,36 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                                 <>
                                     <div className="grid gap-2">
                                         <Label htmlFor="name">Name</Label>
-                                        <Input id="name" name="name" required defaultValue={user.name} />
+                                        <Input
+                                            id="name"
+                                            name="name"
+                                            required
+                                            defaultValue={user.name}
+                                        />
                                         <InputError message={errors.name} />
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label htmlFor="username">Username</Label>
-                                        <Input id="username" name="username" required defaultValue={user.username} />
+                                        <Label htmlFor="username">
+                                            Username
+                                        </Label>
+                                        <Input
+                                            id="username"
+                                            name="username"
+                                            required
+                                            defaultValue={user.username}
+                                        />
                                         <InputError message={errors.username} />
                                     </div>
 
                                     <div className="grid gap-2">
                                         <Label htmlFor="email">Email</Label>
-                                        <Input id="email" name="email" type="email" defaultValue={user.email ?? ''} />
+                                        <Input
+                                            id="email"
+                                            name="email"
+                                            type="email"
+                                            defaultValue={user.email ?? ''}
+                                        />
                                         <InputError message={errors.email} />
                                     </div>
 
@@ -69,10 +96,13 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                                             name="role_id"
                                             required
                                             defaultValue={user.role_id}
-                                            className="border-input h-9 rounded-md border bg-transparent px-3 text-sm"
+                                            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
                                         >
                                             {roles.map((role) => (
-                                                <option key={role.id} value={role.id}>
+                                                <option
+                                                    key={role.id}
+                                                    value={role.id}
+                                                >
                                                     {role.name}
                                                 </option>
                                             ))}
@@ -81,7 +111,11 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                                     </div>
 
                                     <label className="flex items-center gap-2 text-sm">
-                                        <input type="hidden" name="is_active" value="0" />
+                                        <input
+                                            type="hidden"
+                                            name="is_active"
+                                            value="0"
+                                        />
                                         <input
                                             type="checkbox"
                                             name="is_active"
@@ -92,9 +126,13 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                                     </label>
 
                                     <div className="flex gap-3">
-                                        <Button disabled={processing}>Save</Button>
+                                        <Button disabled={processing}>
+                                            Save
+                                        </Button>
                                         <Button variant="outline" asChild>
-                                            <Link href={usersIndex()}>Cancel</Link>
+                                            <Link href={usersIndex()}>
+                                                Cancel
+                                            </Link>
                                         </Button>
                                     </div>
                                 </>
@@ -116,18 +154,41 @@ export default function EditUser({ user, roles }: { user: User; roles: Role[] })
                             {({ processing, errors }) => (
                                 <>
                                     <div className="grid gap-2">
-                                        <Label htmlFor="password">New password</Label>
-                                        <Input id="password" name="password" type="password" required autoComplete="new-password" />
+                                        <Label htmlFor="password">
+                                            New password
+                                        </Label>
+                                        <Input
+                                            id="password"
+                                            name="password"
+                                            type="password"
+                                            required
+                                            autoComplete="new-password"
+                                        />
                                         <InputError message={errors.password} />
                                     </div>
 
                                     <div className="grid gap-2">
-                                        <Label htmlFor="password_confirmation">Confirm password</Label>
-                                        <Input id="password_confirmation" name="password_confirmation" type="password" required autoComplete="new-password" />
-                                        <InputError message={errors.password_confirmation} />
+                                        <Label htmlFor="password_confirmation">
+                                            Confirm password
+                                        </Label>
+                                        <Input
+                                            id="password_confirmation"
+                                            name="password_confirmation"
+                                            type="password"
+                                            required
+                                            autoComplete="new-password"
+                                        />
+                                        <InputError
+                                            message={
+                                                errors.password_confirmation
+                                            }
+                                        />
                                     </div>
 
-                                    <Button disabled={processing} variant="destructive">
+                                    <Button
+                                        disabled={processing}
+                                        variant="destructive"
+                                    >
                                         Reset password
                                     </Button>
                                 </>

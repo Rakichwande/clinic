@@ -11,17 +11,17 @@ moving it to the clinic server:
 
 1. Install the PHP dependencies recorded in `composer.lock`:
 
-   ```powershell
-   composer install --no-dev --optimize-autoloader
-   ```
+    ```powershell
+    composer install --no-dev --optimize-autoloader
+    ```
 
 2. Install the JavaScript dependencies recorded in `package-lock.json` and
    compile the local assets (no CDN is used):
 
-   ```powershell
-   npm ci
-   npm run build
-   ```
+    ```powershell
+    npm ci
+    npm run build
+    ```
 
 3. Copy the project to `C:\php\laragon\www\clinic`, including `vendor` and
    `public\build`. Do not copy a development `.env` file. Keep a separate,
@@ -41,53 +41,56 @@ connection there.
 3. In `C:\php\laragon\www\clinic`, copy `.env.example` to `.env` if `.env`
    does not already exist. Edit `.env` and set at least:
 
-   ```dotenv
-   APP_NAME="Clinic"
-   APP_ENV=production
-   APP_DEBUG=false
-   APP_URL=http://clinic.test
+    ```dotenv
+    APP_NAME="Clinic"
+    APP_ENV=production
+    APP_DEBUG=false
+    APP_URL=http://clinic.test
 
-   DB_CONNECTION=mysql
-   DB_HOST=127.0.0.1
-   DB_PORT=3306
-   DB_DATABASE=clinic
-   DB_USERNAME=clinic_app
-   DB_PASSWORD=replace-with-a-strong-password
-   ```
+    DB_CONNECTION=mysql
+    DB_HOST=127.0.0.1
+    DB_PORT=3306
+    DB_DATABASE=clinic
+    DB_USERNAME=clinic_app
+    DB_PASSWORD=replace-with-a-strong-password
+    ```
 
-   Replace the example URL, database name, username, and password with the
-   values chosen for this installation. Keep the existing session, cache, and
-   queue settings unless the deployment has been deliberately configured
-   otherwise.
+    Replace the example URL, database name, username, and password with the
+    values chosen for this installation. Keep the existing session, cache, and
+    queue settings unless the deployment has been deliberately configured
+    otherwise.
+
 4. Configure Laragon's Apache document root/virtual host to serve
    `C:\php\laragon\www\clinic\public`, not the project root. With Laragon's
    automatic virtual hosts enabled, the local URL is normally
    `http://clinic.test`.
 5. From the project folder, generate the application encryption key once:
 
-   ```powershell
-   php artisan key:generate
-   ```
+    ```powershell
+    php artisan key:generate
+    ```
 
-   This writes `APP_KEY` into `.env`. Keep that key private and preserve it
-   during backups and restores; do not generate a new key for an existing
-   installation.
+    This writes `APP_KEY` into `.env`. Keep that key private and preserve it
+    during backups and restores; do not generate a new key for an existing
+    installation.
+
 6. Apply the database schema:
 
-   ```powershell
-   php artisan migrate --force
-   ```
+    ```powershell
+    php artisan migrate --force
+    ```
 
-   This runs pending Laravel migrations against the configured MySQL database.
-   Check for errors before allowing staff to use the system.
+    This runs pending Laravel migrations against the configured MySQL database.
+    Check for errors before allowing staff to use the system.
+
 7. Cache the production configuration:
 
-   ```powershell
-   php artisan optimize
-   ```
+    ```powershell
+    php artisan optimize
+    ```
 
-   After changing `.env`, refresh the cached configuration by running this
-   command again.
+    After changing `.env`, refresh the cached configuration by running this
+    command again.
 
 ## 3. Start automatically and verify
 

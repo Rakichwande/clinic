@@ -147,8 +147,8 @@ function ExpiryAlerts({
                                     </span>
                                 </p>
                                 <p className="text-muted-foreground">
-                                    {batch.quantity_on_hand} {batch.product.unit}{' '}
-                                    remaining
+                                    {batch.quantity_on_hand}{' '}
+                                    {batch.product.unit} remaining
                                 </p>
                             </div>
                         </div>

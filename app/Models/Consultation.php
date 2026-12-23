@@ -66,11 +66,13 @@ class Consultation extends Model
         return $this->belongsTo(Patient::class);
     }
 
+    /** @return HasMany<Diagnosis, $this> */
     public function diagnoses(): HasMany
     {
         return $this->hasMany(Diagnosis::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function clinician(): BelongsTo
     {
         return $this->belongsTo(User::class, 'clinician_id');

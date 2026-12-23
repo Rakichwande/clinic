@@ -29,96 +29,104 @@ check, not permission to use unverified software for real patient care.
    extension.
 2. In PowerShell, check the selected PHP version:
 
-   ```powershell
-   php -v
-   ```
+    ```powershell
+    php -v
+    ```
 
-   The output should show PHP 8.3 or later. If `php` is not on `PATH`, use the
-   installed Laragon CLI directly, for example:
-   `C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe`.
+    The output should show PHP 8.3 or later. If `php` is not on `PATH`, use the
+    installed Laragon CLI directly, for example:
+    `C:\php\laragon\bin\php\php-8.3.36-Win32-vs16-x64\php.exe`.
+
 3. Check that the MySQL PDO driver is enabled:
 
-   ```powershell
-   php -m | findstr /I "pdo_mysql"
-   ```
+    ```powershell
+    php -m | findstr /I "pdo_mysql"
+    ```
 
-   The output should include `pdo_mysql`. If not, enable it in the active
-   `php.ini` and restart the PHP process.
+    The output should include `pdo_mysql`. If not, enable it in the active
+    `php.ini` and restart the PHP process.
+
 4. Create an empty, disposable local MySQL database named `clinic_demo` for
    manual acceptance. Configure `.env` with `APP_ENV=local`,
    `DB_CONNECTION=mysql`, `DB_HOST=127.0.0.1`, and `DB_DATABASE=clinic_demo`.
    Set the database credentials and confirm the database name before
    continuing. Do not point it at a live or remote clinic database.
 
-   Alternatively, the full interactive demo seeder allows a local SQLite
-   database named exactly `clinic`. Use this only when that database is
-   disposable and intended for synthetic demo records; those records are added
-   to the existing database.
+    Alternatively, the full interactive demo seeder allows a local SQLite
+    database named exactly `clinic`. Use this only when that database is
+    disposable and intended for synthetic demo records; those records are added
+    to the existing database.
+
 5. After changing `.env`, clear Laravel's cached configuration:
 
-   ```powershell
-   php artisan config:clear
-   ```
+    ```powershell
+    php artisan config:clear
+    ```
 
-   This makes Artisan use the local demo database settings you just configured.
+    This makes Artisan use the local demo database settings you just configured.
+
 6. On a new local installation only, generate the application key:
 
-   ```powershell
-   php artisan key:generate
-   ```
+    ```powershell
+    php artisan key:generate
+    ```
 
-   This writes `APP_KEY` to `.env`. Preserve the key for an existing database;
-   do not generate a replacement for an installation you need to keep.
+    This writes `APP_KEY` to `.env`. Preserve the key for an existing database;
+    do not generate a replacement for an installation you need to keep.
+
 7. From the project folder, apply any pending migrations:
 
-   ```powershell
-   php artisan migrate --no-interaction
-   ```
+    ```powershell
+    php artisan migrate --no-interaction
+    ```
 
-   This creates or updates tables in the database selected by `.env`. Stop if
-   Artisan reports a connection, driver, or migration error.
+    This creates or updates tables in the database selected by `.env`. Stop if
+    Artisan reports a connection, driver, or migration error.
+
 8. Choose **one** demo seeder command:
 
-   - To seed only the Phase 1 access demo (facilities, branches, roles, and
-     demo users), run:
+    - To seed only the Phase 1 access demo (facilities, branches, roles, and
+      demo users), run:
 
-     ```powershell
-     php artisan db:seed --class=PhaseOneDemoSeeder
-     ```
+        ```powershell
+        php artisan db:seed --class=PhaseOneDemoSeeder
+        ```
 
-   - For the full interactive demo, run:
+    - For the full interactive demo, run:
 
-     ```powershell
-     php artisan db:seed --class=InteractiveDemoSeeder
-     ```
+        ```powershell
+        php artisan db:seed --class=InteractiveDemoSeeder
+        ```
 
-     This command already runs `PhaseOneDemoSeeder`, then adds synthetic queue
-     patients, demo-only services/prices, laboratory configuration, and a
-     non-medicine training item for pharmacy alerts. So the full demo is **one
-     command running two seeder classes**. Prices are placeholders (`1 SSP`);
-     no clinical results or real medicines are seeded.
+        This command already runs `PhaseOneDemoSeeder`, then adds synthetic queue
+        patients, demo-only services/prices, laboratory configuration, and a
+        non-medicine training item for pharmacy alerts. So the full demo is **one
+        command running two seeder classes**. Prices are placeholders (`1 SSP`);
+        no clinical results or real medicines are seeded.
 
-   Run the full demo once in the fresh demo database; rerunning it will not
-   reset records that staff have already progressed through a workflow. The
-   test logins are in [Phase 1 acceptance](./PHASE-1-USER-ACCEPTANCE.md). Never
-   run either seeder on a production or remote database.
+    Run the full demo once in the fresh demo database; rerunning it will not
+    reset records that staff have already progressed through a workflow. The
+    test logins are in [Phase 1 acceptance](./PHASE-1-USER-ACCEPTANCE.md). Never
+    run either seeder on a production or remote database.
+
 9. Build the local frontend assets:
 
-   ```powershell
-   npm run build
-   ```
+    ```powershell
+    npm run build
+    ```
 
-   Expect the build to finish successfully and create/update `public\build`.
+    Expect the build to finish successfully and create/update `public\build`.
+
 10. For a local development run, start Laravel:
 
-   ```powershell
-   php artisan serve
-   ```
+```powershell
+php artisan serve
+```
 
-   Open the address printed by Artisan, usually `http://127.0.0.1:8000`. Keep
-   this terminal open while testing; press Ctrl+C to stop the server. For the
-   persistent Apache/Laragon setup, use the separate
-   [Phase 7 local server guide](./PHASE-7-LOCAL-SERVER.md) instead.
+Open the address printed by Artisan, usually `http://127.0.0.1:8000`. Keep
+this terminal open while testing; press Ctrl+C to stop the server. For the
+persistent Apache/Laragon setup, use the separate
+[Phase 7 local server guide](./PHASE-7-LOCAL-SERVER.md) instead.
 
 ## B. Run the manual acceptance checks in order
 
@@ -152,10 +160,10 @@ and record pass/fail notes before moving to the next phase.
    inventory, expiry alerts, reorder alerts, and permissions using authorized
    catalog and stock data.
 
-   **Known Phase 6 limitation:** The Pharmacy page currently displays inventory
-   and alerts only. Stock receiving, adjustment, and dispensing actions do not
-   yet have staff-facing forms/routes, and no sample stock is seeded. The
-   acceptance check cannot verify these operations through the user interface.
+    **Known Phase 6 limitation:** The Pharmacy page currently displays inventory
+    and alerts only. Stock receiving, adjustment, and dispensing actions do not
+    yet have staff-facing forms/routes, and no sample stock is seeded. The
+    acceptance check cannot verify these operations through the user interface.
 
 During the workflow, compare the screens with the intended patient flow in
 [FLOW.md](./FLOW.md). Test the documented exceptions too: emergency care before
@@ -164,16 +172,16 @@ external prescription, and visits closed when a patient leaves.
 
 ### Results record
 
-| Phase / area | Pass | Fail | Notes or issue to resolve |
-| --- | --- | --- | --- |
-| Phase 1: login, roles, users, facility isolation | | | |
-| Phase 2: registration, visit, charges, queue | | | |
-| Phase 3: triage, consultation, orders, prescriptions | | | |
-| Phase 4: sample, results, approval | | | |
-| Phase 5: invoice, payment, receipt, cash shift | | | |
-| Phase 6: inventory, expiry/reorder alerts, permissions | | | |
-| Emergency and other flow exceptions | | | |
-| Local app restart and return to login | | | |
+| Phase / area                                           | Pass | Fail | Notes or issue to resolve |
+| ------------------------------------------------------ | ---- | ---- | ------------------------- |
+| Phase 1: login, roles, users, facility isolation       |      |      |                           |
+| Phase 2: registration, visit, charges, queue           |      |      |                           |
+| Phase 3: triage, consultation, orders, prescriptions   |      |      |                           |
+| Phase 4: sample, results, approval                     |      |      |                           |
+| Phase 5: invoice, payment, receipt, cash shift         |      |      |                           |
+| Phase 6: inventory, expiry/reorder alerts, permissions |      |      |                           |
+| Emergency and other flow exceptions                    |      |      |                           |
+| Local app restart and return to login                  |      |      |                           |
 
 Do not treat a checked implementation item in `PROGRESS.md` as proof that its
 local acceptance check has passed. Resolve failures and record the outcome
