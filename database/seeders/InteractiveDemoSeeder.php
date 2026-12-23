@@ -2,21 +2,29 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Consultations\RecordConsultation;
 use App\Actions\Pharmacy\ReceiveStock;
+use App\Actions\Queue\MoveToRoom;
 use App\Actions\Queue\SendToQueue;
+use App\Actions\Triage\RecordVitals;
 use App\Actions\Visits\AddChargeToVisit;
 use App\Actions\Visits\StartVisit;
 use App\Models\Batch;
 use App\Models\Branch;
+use App\Models\Consultation;
+use App\Models\Diagnosis;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\Payer;
 use App\Models\Price;
 use App\Models\Product;
+use App\Models\QueueEntry;
+use App\Models\Room;
 use App\Models\Service;
 use App\Models\TestComponent;
 use App\Models\User;
 use App\Models\Visit;
+use App\Models\Vital;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -32,6 +40,9 @@ class InteractiveDemoSeeder extends Seeder
         private AddChargeToVisit $addChargeToVisit,
         private SendToQueue $sendToQueue,
         private ReceiveStock $receiveStock,
+        private RecordVitals $recordVitals,
+        private MoveToRoom $moveToRoom,
+        private RecordConsultation $recordConsultation,
     ) {}
 
     public function run(): void
@@ -198,6 +209,7 @@ class InteractiveDemoSeeder extends Seeder
             true,
         );
 
+        $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
         $this->seedPharmacyStock($facility, $actor, $request);
     }
 
@@ -308,6 +320,215 @@ class InteractiveDemoSeeder extends Seeder
         );
 
         $this->sendToQueue->handle($actor, $visit, $branch->id, $request);
+    }
+
+    /**
+     * Made-up patients placed at each step of triage, so each screen has something to show.
+     * A patient who already has an open visit is left where you moved them.
+     */
+    private function seedTriageWalkthrough(
+        Branch $branch,
+        User $admin,
+        Payer $cash,
+        Payer $sponsor,
+        Service $consultationService,
+    ): void {
+        $nurse = $this->demoUser($admin, 'demo.nurse');
+        $doctor = $this->demoUser($admin, 'demo.doctor');
+
+        // number, surname, other names, sex, age, town, payer, emergency, stage, minutes in room
+        $cases = [
+            ['DEMO-0004', 'Akol', 'Mary Achol', 'female', 27, 'Munuki', $sponsor, false, 'waiting', 25],
+            ['DEMO-0005', 'Lado', 'Peter Juma', 'male', 52, 'Kator', $cash, false, 'vitals', 18],
+            ['DEMO-0006', 'Keji', 'Grace Poni', 'female', 6, 'Gudele', $cash, false, 'room1', 12],
+            ['DEMO-0007', 'Majok', 'Simon Kuol', 'male', 61, 'Juba Town', $sponsor, true, 'room1', 4],
+            ['DEMO-0008', 'Ayen', 'Rebecca Adut', 'female', 34, 'Munuki', $cash, false, 'room2', 9],
+            ['DEMO-0009', 'Taban', 'John Lomoro', 'male', 40, 'Kator', $sponsor, false, 'consulted', 30],
+        ];
+
+        foreach ($cases as [$number, $surname, $otherNames, $sex, $age, $town, $payer, $emergency, $stage, $minutes]) {
+            $patient = Patient::withoutGlobalScopes()->updateOrCreate(
+                ['facility_id' => $admin->facility_id, 'patient_number' => $number],
+                [
+                    'branch_id' => $branch->id,
+                    'name' => "{$otherNames} {$surname}",
+                    'surname' => $surname,
+                    'other_names' => $otherNames,
+                    'sex' => $sex,
+                    'date_of_birth' => today()->subYears($age)->subMonth()->toDateString(),
+                    'age_years' => $age,
+                    'age_estimated' => false,
+                    'phone' => '0000000'.substr($number, -3),
+                    'address' => "{$town}, Juba",
+                    'town' => $town,
+                    'nationality' => 'South Sudanese',
+                    'occupation' => $age < 18 ? 'Pupil' : 'Trader',
+                    'next_of_kin_name' => "Demo relative of {$surname}",
+                    'next_of_kin_phone' => '0000000000',
+                    'next_of_kin_relationship' => $age < 18 ? 'Parent' : 'Sibling',
+                ],
+            );
+
+            if ($number === 'DEMO-0004') {
+                $this->seedPastVisit($branch, $patient, $nurse, $doctor, $payer);
+            }
+
+            $hasOpenVisit = Visit::withoutGlobalScopes()
+                ->where('facility_id', $admin->facility_id)
+                ->where('patient_id', $patient->id)
+                ->where('status', 'open')
+                ->exists();
+
+            if ($hasOpenVisit) {
+                continue;
+            }
+
+            $request = $this->demoRequest();
+            $visit = $this->startVisit->handle(
+                $admin,
+                $patient,
+                $branch->id,
+                ['payer_id' => $payer->id, 'emergency' => $emergency],
+                $request,
+            );
+            $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
+            $this->sendToQueue->handle($admin, $visit, $branch->id, $request);
+
+            if ($stage !== 'waiting') {
+                $this->walkThrough($branch, $visit, $nurse, $doctor, $stage);
+            }
+
+            QueueEntry::withoutGlobalScopes()
+                ->where('facility_id', $admin->facility_id)
+                ->where('visit_id', $visit->id)
+                ->update([
+                    'queued_at' => now()->subMinutes($minutes + 5),
+                    'arrived_at' => now()->subMinutes($minutes),
+                ]);
+        }
+    }
+
+    private function walkThrough(Branch $branch, Visit $visit, User $nurse, User $doctor, string $stage): void
+    {
+        $triage = $this->demoRequest($this->room($branch, 'Triage'));
+
+        $this->recordVitals->handle($nurse, $visit, $branch->id, [
+            'temperature_c' => 36.8,
+            'pulse_rate' => 82,
+            'respiratory_rate' => 18,
+            'systolic_bp' => 120,
+            'diastolic_bp' => 80,
+            'oxygen_saturation' => 98,
+            'weight_kg' => 65,
+            'height_cm' => 168,
+            'notes' => 'Made-up demo reading.',
+        ], $triage);
+
+        if ($stage === 'vitals') {
+            return;
+        }
+
+        $room = $this->room($branch, $stage === 'room2' ? 'Consultation Room 2' : 'Consultation Room 1');
+        $this->moveToRoom->handle($nurse, $visit, $branch->id, $room->id, $triage);
+
+        if ($stage === 'consulted') {
+            $this->recordConsultation->handle($doctor, $visit, $branch->id, [
+                'chief_complaint' => 'Headache and fever for two days (demo).',
+                'history' => 'Made-up demo history.',
+                'diagnoses' => [['diagnosis' => 'Suspected malaria (demo)', 'type' => 'provisional']],
+            ], $this->demoRequest($room));
+        }
+    }
+
+    /** An earlier, closed visit so that history screens are not empty. */
+    private function seedPastVisit(Branch $branch, Patient $patient, User $nurse, User $doctor, Payer $payer): void
+    {
+        $hasPastVisit = Visit::withoutGlobalScopes()
+            ->where('facility_id', $patient->facility_id)
+            ->where('patient_id', $patient->id)
+            ->where('status', 'closed')
+            ->exists();
+
+        if ($hasPastVisit) {
+            return;
+        }
+
+        $date = now()->subMonths(3);
+        $keys = [
+            'facility_id' => $patient->facility_id,
+            'branch_id' => $branch->id,
+            'patient_id' => $patient->id,
+        ];
+
+        $visit = Visit::create([
+            ...$keys,
+            'payer_id' => $payer->id,
+            'status' => 'closed',
+            'emergency' => false,
+            'started_at' => $date,
+            'closed_at' => $date->addHours(2),
+            'closed_reason' => 'Demo visit completed.',
+        ]);
+
+        Vital::create([
+            ...$keys,
+            'visit_id' => $visit->id,
+            'recorded_by' => $nurse->id,
+            'age_years' => $patient->age_years,
+            'temperature_c' => 37.1,
+            'systolic_bp' => 118,
+            'diastolic_bp' => 76,
+            'weight_kg' => 63,
+            'height_cm' => 165,
+            'abnormal_flags' => [],
+            'recorded_at' => $date,
+        ]);
+
+        $consultation = Consultation::create([
+            ...$keys,
+            'visit_id' => $visit->id,
+            'clinician_id' => $doctor->id,
+            'chief_complaint' => 'Cough (demo).',
+            'plan' => 'Rest and fluids (demo).',
+            'recorded_at' => $date,
+        ]);
+
+        Diagnosis::create([
+            'facility_id' => $patient->facility_id,
+            'visit_id' => $visit->id,
+            'consultation_id' => $consultation->id,
+            'diagnosis' => 'Common cold (demo)',
+            'type' => 'confirmed',
+            'recorded_at' => $date,
+        ]);
+    }
+
+    private function demoUser(User $admin, string $username): User
+    {
+        return User::query()
+            ->where('facility_id', $admin->facility_id)
+            ->where('username', $username)
+            ->firstOrFail();
+    }
+
+    private function room(Branch $branch, string $name): Room
+    {
+        return Room::withoutGlobalScopes()
+            ->where('facility_id', $branch->facility_id)
+            ->where('branch_id', $branch->id)
+            ->where('name', $name)
+            ->firstOrFail();
+    }
+
+    /** The triage and consultation actions read the signed-in room from the session. */
+    private function demoRequest(?Room $room = null): Request
+    {
+        $request = Request::create('/interactive-demo-seeder', 'POST');
+        $session = app('session')->driver('array');
+        $session->put('room_id', $room?->id);
+        $request->setLaravelSession($session);
+
+        return $request;
     }
 
     private function seedPharmacyStock(Facility $facility, User $actor, Request $request): void

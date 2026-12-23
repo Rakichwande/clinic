@@ -63,6 +63,9 @@ class PhaseOneDemoSeeder extends Seeder
                 'Editor' => ['users.view', 'users.update'],
                 'Password Admin' => ['users.view', 'users.update', 'users.reset_password'],
                 'No Access' => [],
+                'Receptionist' => ['patients.view', 'patients.create', 'visits.create', 'charges.create', 'queue.view', 'queue.send'],
+                'Triage Nurse' => ['triage.view', 'triage.record', 'queue.view'],
+                'Doctor' => ['consultations.view', 'consultations.record', 'orders.create', 'prescriptions.create', 'queue.view'],
             ] as $name => $permissions) {
                 $roles[$name] = Role::withoutGlobalScope('facility')->updateOrCreate(
                     ['facility_id' => $facility->id, 'name' => $name],
@@ -72,6 +75,9 @@ class PhaseOneDemoSeeder extends Seeder
 
             foreach ([
                 ['username' => 'demo.admin', 'name' => 'Demo Administrator', 'role' => 'Admin', 'active' => true],
+                ['username' => 'demo.reception', 'name' => 'Demo Receptionist', 'role' => 'Receptionist', 'active' => true],
+                ['username' => 'demo.nurse', 'name' => 'Demo Triage Nurse', 'role' => 'Triage Nurse', 'active' => true],
+                ['username' => 'demo.doctor', 'name' => 'Demo Doctor', 'role' => 'Doctor', 'active' => true],
                 ['username' => 'demo.viewer', 'name' => 'Demo Viewer', 'role' => 'Viewer', 'active' => true],
                 ['username' => 'demo.creator', 'name' => 'Demo Creator', 'role' => 'Creator', 'active' => true],
                 ['username' => 'demo.editor', 'name' => 'Demo Editor', 'role' => 'Editor', 'active' => true],

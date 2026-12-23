@@ -6,9 +6,11 @@ use App\Actions\Queue\MoveToRoom;
 use App\Actions\Triage\RecordVitals;
 use App\Http\Requests\MoveToRoomRequest;
 use App\Http\Requests\StoreVitalsRequest;
+use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\Visit;
+use App\Models\Vital;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -49,8 +51,10 @@ class TriageController extends Controller
 
         $queueEntries = $queueQuery
             ->with([
-                'patient:id,facility_id,branch_id,patient_number,name,date_of_birth,age_years,age_estimated',
-                'visit:id,facility_id,branch_id,patient_id,emergency',
+                'patient:id,facility_id,branch_id,patient_number,name,surname,other_names,date_of_birth,age_years,age_estimated,sex,address,town,occupation',
+                'visit:id,facility_id,branch_id,patient_id,payer_id,emergency',
+                'visit.payer:id,facility_id,name',
+                'visit.latestVital:id,facility_id,visit_id,recorded_at,temperature_c,pulse_rate,respiratory_rate,systolic_bp,diastolic_bp,oxygen_saturation,weight_kg,height_cm,pain_score,notes',
                 'fromRoom:id,facility_id,name',
             ])
             ->orderByDesc('emergency')
@@ -69,13 +73,21 @@ class TriageController extends Controller
                     : max(0, (int) $entry->arrived_at->diffInMinutes(now())),
                 'patient' => [
                     'name' => $entry->patient->name,
+                    'surname' => $entry->patient->surname,
+                    'other_names' => $entry->patient->other_names,
                     'patient_number' => $entry->patient->patient_number,
                     'age_years' => $entry->patient->date_of_birth?->age ?? $entry->patient->age_years,
                     'age_estimated' => $entry->patient->age_estimated,
+                    'sex' => $entry->patient->sex,
+                    'residence' => $this->residence($entry->patient),
+                    'occupation' => $entry->patient->occupation,
                 ],
                 'visit' => [
                     'id' => $entry->visit->id,
+                    'payer' => $entry->visit->payer?->name,
+                    'note' => null,
                 ],
+                'latest_vitals' => $this->formatLatestVital($entry->visit->latestVital),
             ]);
 
         $consultationRooms = Room::query()
@@ -99,6 +111,54 @@ class TriageController extends Controller
             'canRecordVitals' => $request->user()->can('triage.record'),
             'canViewConsultations' => $request->user()->can('consultations.view'),
         ]);
+    }
+
+    private function residence(Patient $patient): ?string
+    {
+        $parts = array_filter(
+            [$patient->address, $patient->town],
+            fn (?string $value): bool => $value !== null && trim($value) !== '',
+        );
+
+        return $parts === [] ? null : implode(', ', $parts);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function formatLatestVital(?Vital $vital): ?array
+    {
+        if ($vital === null) {
+            return null;
+        }
+
+        $heightCm = $vital->height_cm;
+        $weightKg = $vital->weight_kg;
+        $bmi = null;
+
+        if (
+            is_numeric($heightCm)
+            && is_numeric($weightKg)
+            && (float) $heightCm > 0
+            && (float) $weightKg > 0
+        ) {
+            $bmi = round((float) $weightKg / (((float) $heightCm / 100) ** 2), 1);
+        }
+
+        return [
+            'recorded_at' => $vital->recorded_at->toIso8601String(),
+            'temperature_c' => $vital->temperature_c,
+            'pulse_rate' => $vital->pulse_rate,
+            'respiratory_rate' => $vital->respiratory_rate,
+            'systolic_bp' => $vital->systolic_bp,
+            'diastolic_bp' => $vital->diastolic_bp,
+            'oxygen_saturation' => $vital->oxygen_saturation,
+            'weight_kg' => $weightKg,
+            'height_cm' => $heightCm,
+            'bmi' => $bmi,
+            'pain_score' => $vital->pain_score,
+            'notes' => $vital->notes,
+        ];
     }
 
     public function store(

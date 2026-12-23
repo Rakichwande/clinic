@@ -67,6 +67,7 @@ class Visit extends Model
         return $this->belongsTo(Patient::class);
     }
 
+    /** @return BelongsTo<Payer, $this> */
     public function payer(): BelongsTo
     {
         return $this->belongsTo(Payer::class);
@@ -85,6 +86,12 @@ class Visit extends Model
     public function vitals(): HasMany
     {
         return $this->hasMany(Vital::class);
+    }
+
+    /** @return HasOne<Vital, $this> */
+    public function latestVital(): HasOne
+    {
+        return $this->hasOne(Vital::class)->latestOfMany('recorded_at');
     }
 
     public function consultations(): HasMany

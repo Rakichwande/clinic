@@ -40,6 +40,10 @@ const dashboardNavItem: NavItem = {
 
 export function AppSidebar() {
     const { auth } = usePage().props;
+    const canViewStandaloneQueue =
+        auth.canViewQueue &&
+        (auth.canViewPatients ||
+            (!auth.canViewTriage && !auth.canViewConsultations));
     const navItems: NavItem[] = [
         dashboardNavItem,
         ...(auth.canViewPatients
@@ -51,7 +55,7 @@ export function AppSidebar() {
                   },
               ]
             : []),
-        ...(auth.canViewQueue
+        ...(canViewStandaloneQueue
             ? [
                   {
                       title: 'Queue',
