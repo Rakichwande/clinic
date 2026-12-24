@@ -50,7 +50,17 @@ type QueueEntry = {
 
 type PaginatedQueue = { data: QueueEntry[]; links: PageLink[] };
 
-function AssignRoom({ entry, rooms }: { entry: QueueEntry; rooms: Service[] }) {
+function AssignRoom({
+    entry,
+    rooms,
+    occupied,
+    isNext,
+}: {
+    entry: QueueEntry;
+    rooms: Service[];
+    occupied: string[];
+    isNext: boolean;
+}) {
     if (entry.status === 'awaiting_payment') {
         return (
             <p className="text-sm text-warning">
@@ -75,16 +85,37 @@ function AssignRoom({ entry, rooms }: { entry: QueueEntry; rooms: Service[] }) {
                         className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                     >
                         <option value="">Select triage room</option>
-                        {rooms.map((room) => (
-                            <option key={room.id} value={room.id}>
-                                {room.name}
-                            </option>
-                        ))}
+                        {rooms.map((room) => {
+                            const full =
+                                occupied.includes(room.id) &&
+                                room.id !== entry.triage_room_id;
+
+                            return (
+                                <option
+                                    key={room.id}
+                                    value={room.id}
+                                    disabled={full && !entry.emergency}
+                                >
+                                    {room.name}
+                                    {full ? ' (occupied)' : ''}
+                                </option>
+                            );
+                        })}
                     </select>
+                    {!isNext && !entry.emergency && !entry.triage_room_id && (
+                        <input
+                            name="skip_reason"
+                            aria-label={`Reason for sending ${entry.patient.name} out of turn`}
+                            placeholder="Reason for skipping the queue"
+                            maxLength={255}
+                            required
+                            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                        />
+                    )}
                     <Button disabled={processing}>
                         {entry.triage_room_id ? 'Change room' : 'Send'}
                     </Button>
-                    <InputError message={errors.room_id} />
+                    <InputError message={errors.room_id ?? errors.skip_reason} />
                 </>
             )}
         </Form>
@@ -161,7 +192,11 @@ export default function QueueIndex({
     canViewTriage,
     canAssignRooms,
     triageRooms,
+    atTriage,
+    nextVisitId,
 }: {
+    atTriage: QueueEntry[];
+    nextVisitId: string | null;
     queueEntries: PaginatedQueue;
     consultationServices: Service[];
     canViewTriage: boolean;
@@ -169,6 +204,7 @@ export default function QueueIndex({
     triageRooms: Service[];
 }) {
     const { auth } = usePage().props;
+    const occupied = atTriage.flatMap((entry) => entry.triage_room_id ?? []);
 
     return (
         <>
@@ -176,7 +212,7 @@ export default function QueueIndex({
 
             <PageHeader
                 title="Waiting queue"
-                description="Patients waiting for triage. Emergencies come first."
+                description="Send patients to triage one at a time, in check-in order. Emergencies come first."
                 actions={
                     <>
                         {canViewTriage && (
@@ -194,6 +230,38 @@ export default function QueueIndex({
                     </>
                 }
             />
+
+            <section className="grid gap-2">
+                <h2 className="font-semibold">At triage</h2>
+                {atTriage.length === 0 && (
+                    <p className="text-sm text-muted-foreground">
+                        All triage rooms are free.
+                    </p>
+                )}
+                {atTriage.map((entry) => (
+                    <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-2 text-sm"
+                    >
+                        <span>
+                            <strong>{entry.patient.name}</strong> · {entry.room}
+                            {entry.status === 'triaged' && ' · Vitals recorded'}
+                        </span>
+                        {canAssignRooms && entry.status === 'waiting' && (
+                            <Form
+                                {...QueueController.assign.form(entry.visit.id)}
+                            >
+                                <input type="hidden" name="room_id" value="" />
+                                <Button variant="ghost" size="sm">
+                                    Return to queue
+                                </Button>
+                            </Form>
+                        )}
+                    </div>
+                ))}
+            </section>
+
+            <h2 className="font-semibold">Waiting to be sent</h2>
 
             {queueEntries.data.length === 0 ? (
                 <div className="rounded-xl border border-dashed px-6 py-16 text-center">
@@ -215,6 +283,9 @@ export default function QueueIndex({
                             <div className="grid">
                                 <span className="flex flex-wrap items-center gap-2 font-semibold">
                                     {entry.patient.name}
+                                    {entry.visit.id === nextVisitId && (
+                                        <Badge>Next</Badge>
+                                    )}
                                     {entry.emergency && (
                                         <Badge variant="destructive">
                                             Emergency
@@ -257,6 +328,8 @@ export default function QueueIndex({
                                     <AssignRoom
                                         entry={entry}
                                         rooms={triageRooms}
+                                        occupied={occupied}
+                                        isNext={entry.visit.id === nextVisitId}
                                     />
                                 )}
                             </div>

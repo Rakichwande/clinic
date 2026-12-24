@@ -15,6 +15,9 @@ class AssignTriageRoomRequest extends FormRequest
     /** @return array<string, array<mixed>> */
     public function rules(): array
     {
-        return ['room_id' => ['required', 'uuid']];
+        return [
+            'room_id' => ['present', 'nullable', 'uuid'],
+            'skip_reason' => ['nullable', 'string', 'max:255'],
+        ];
     }
 }

@@ -68,7 +68,7 @@ class LaboratoryController extends Controller
                 'room:id,facility_id,name,type',
             ])
             ->orderByDesc('emergency')
-            ->orderBy('arrived_at')
+            ->orderBy('queued_at')
             ->orderBy('id')
             ->limit(100)
             ->get()

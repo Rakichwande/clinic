@@ -80,7 +80,7 @@ class TriageDemoSeeder extends Seeder
                         ['payer_id' => $payerId, 'emergency' => $emergency],
                         $request,
                     );
-                    $sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
+                    $sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id') : null);
                 }
             });
         } finally {

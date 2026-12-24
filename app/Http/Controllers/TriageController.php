@@ -62,7 +62,7 @@ class TriageController extends Controller
                 'fromRoom:id,facility_id,name',
             ])
             ->orderByDesc('emergency')
-            ->orderBy('arrived_at')
+            ->orderBy('queued_at')
             ->orderBy('id')
             ->paginate(50)
             ->withQueryString()
