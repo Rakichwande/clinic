@@ -10,6 +10,7 @@ export type HandOverPatient = {
     patient_number: string;
     emergency: boolean;
     note: string | null;
+    outside: { medicine: string; url: string }[];
     lines: {
         id: string;
         medicine: string;
@@ -77,6 +78,15 @@ function Patient({
                         <span>Billed</span>
                     )}
                 </div>
+            ))}
+            {patient.outside.map((line) => (
+                <a
+                    key={line.url}
+                    href={line.url}
+                    className="underline underline-offset-4"
+                >
+                    Buy outside: {line.medicine} (print)
+                </a>
             ))}
             {(place === 'billing' || canDispense) && (
                 <>

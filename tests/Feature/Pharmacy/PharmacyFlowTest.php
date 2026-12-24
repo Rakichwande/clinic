@@ -149,3 +149,29 @@ it('finishes a visit without medicines only when nothing is owed', function () {
 
     expect($visit->refresh()->status)->toBe('closed');
 });
+
+it('holds billed stock so it cannot be sold twice', function () {
+    $visit = rxVisit('sponsor');
+    $line = rxPrescribe($this, $visit);
+    $other = rxPrescribe($this, tap($visit, fn () => $this->seen = [$line->id]));
+    rxBill($this, $visit, [$line], pay: false);
+    // Leave exactly the one unit that is already billed.
+    Batch::withoutGlobalScopes()->where('product_id', $this->product->id)->update(['quantity_on_hand' => 0]);
+    Batch::withoutGlobalScopes()->where('product_id', $this->product->id)->whereDate('expiry_date', '>=', today())->limit(1)->update(['quantity_on_hand' => 1]);
+
+    rx($this, 'demo.cashier', 'billing', $visit)->post(route('billing.invoices.store', $visit), [
+        'currency' => 'SSP', 'selecting' => '1', 'charge_ids' => [rxCharge($other)->id],
+    ])->assertSessionHasErrors('charge_ids');
+});
+
+it('takes a line bought outside off the bill and keeps it printable', function () {
+    $visit = rxVisit('cash');
+    $line = rxPrescribe($this, $visit);
+    rx($this, 'demo.admin', 'consultation', $visit)->post(route('visits.to-billing', $visit));
+    rx($this, 'demo.cashier', 'billing', $visit)->post(route('visits.outside', [$visit, $line]))->assertSessionHasNoErrors();
+
+    expect($line->refresh())->product_id->toBeNull()->external_name->not->toBeNull()
+        ->and(rxCharge($line)->status)->toBe('void');
+    rx($this, 'demo.cashier', 'billing', $visit)->get(route('visits.prescriptions.print', [$visit, $line]))->assertOk();
+    rx($this, 'demo.cashier', 'billing', $visit)->post(route('visits.close', $visit))->assertSessionHasNoErrors();
+});

@@ -33,6 +33,16 @@ class PatientsInRoom
                 'patient_number' => $entry->patient->patient_number,
                 'emergency' => $entry->emergency,
                 'note' => $entry->handover_note,
+                'outside' => Prescription::query()
+                    ->where('visit_id', $entry->visit_id)
+                    ->whereNull('product_id')
+                    ->where('status', '!=', 'cancelled')
+                    ->get()
+                    ->map(fn (Prescription $line): array => [
+                        'medicine' => $line->external_name,
+                        'url' => route('visits.prescriptions.print', [$entry->visit_id, $line->id]),
+                    ])
+                    ->all(),
                 'lines' => Prescription::query()
                     ->where('visit_id', $entry->visit_id)
                     ->whereNotNull('product_id')

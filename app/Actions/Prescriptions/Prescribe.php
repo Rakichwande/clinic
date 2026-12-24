@@ -3,6 +3,7 @@
 namespace App\Actions\Prescriptions;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Pharmacy\StockAvailability;
 use App\Actions\Visits\CreateChargeForVisit;
 use App\Models\Batch;
 use App\Models\Prescription;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 class Prescribe
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent, private CreateChargeForVisit $createCharge) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private CreateChargeForVisit $createCharge, private StockAvailability $stock) {}
 
     /**
      * @param  array{
@@ -92,7 +93,8 @@ class Prescribe
                     fn (Batch $batch): int => $this->quantityInMilliunits((string) $batch->quantity_on_hand),
                 );
 
-                if ($availableQuantityInMilliunits < $this->quantityInMilliunits((string) $data['quantity'])) {
+                if ($availableQuantityInMilliunits < $this->quantityInMilliunits((string) $data['quantity'])
+                    || $this->stock->free($actor->facility_id, $product->id) < (float) $data['quantity']) {
                     throw ValidationException::withMessages([
                         'product_id' => 'The selected medicine does not have enough in-stock, unexpired quantity.',
                     ]);

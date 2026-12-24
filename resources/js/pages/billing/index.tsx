@@ -1,8 +1,9 @@
+import HandOverController from '@/actions/App/Http/Controllers/HandOverController';
 import { HandOverPanel } from '@/components/handover-panel';
 import type { HandOverPatient } from '@/components/handover-panel';
 import { VoidButton } from '@/components/void-button';
 import { RoomNotice } from '@/components/room-notice';
-import { Form, Head, Link } from '@inertiajs/react';
+import { Form, Head, Link, router } from '@inertiajs/react';
 import BillingController from '@/actions/App/Http/Controllers/BillingController';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
@@ -25,6 +26,7 @@ type Paginated<T> = {
 type Charge = {
     id: string;
     service: string;
+    prescription_id: string | null;
     voidable: boolean;
     quantity: number;
     unit_price: string;
@@ -564,7 +566,10 @@ export default function BillingIndex({
                                                                                     charge.id
                                                                                 }
                                                                                 form={`invoice-${visit.id}-${group.currency}`}
-                                                                                defaultChecked
+                                                                                // The patient chooses each medicine, so none is pre-ticked.
+                                                                                defaultChecked={
+                                                                                    !charge.prescription_id
+                                                                                }
                                                                                 aria-label={`Include ${charge.service}`}
                                                                                 className="mr-2"
                                                                             />
@@ -583,6 +588,27 @@ export default function BillingIndex({
                                                                             charge.total_amount,
                                                                         )}
                                                                     </span>
+                                                                    {canCreateInvoices &&
+                                                                        charge.prescription_id && (
+                                                                            <Button
+                                                                                type="button"
+                                                                                variant="outline"
+                                                                                size="sm"
+                                                                                onClick={() =>
+                                                                                    router.post(
+                                                                                        HandOverController.buyOutside.url(
+                                                                                            {
+                                                                                                visit: visit.id,
+                                                                                                prescription:
+                                                                                                    charge.prescription_id!,
+                                                                                            },
+                                                                                        ),
+                                                                                    )
+                                                                                }
+                                                                            >
+                                                                                Buy outside
+                                                                            </Button>
+                                                                        )}
                                                                     {canVoid &&
                                                                         charge.voidable && (
                                                                             <VoidButton

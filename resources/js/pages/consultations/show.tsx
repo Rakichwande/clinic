@@ -690,12 +690,46 @@ export default function ConsultationShow({
                                             value={
                                                 prescriptionForm.data.product_id
                                             }
-                                            onChange={(event) =>
+                                            onChange={(event) => {
+                                                const chosen =
+                                                    availableProducts.find(
+                                                        (product) =>
+                                                            product.id ===
+                                                            event.target.value,
+                                                    );
+
+                                                if (
+                                                    chosen &&
+                                                    Number(
+                                                        chosen.available_quantity,
+                                                    ) < 1
+                                                ) {
+                                                    // Nothing to sell here: prescribe it for outside purchase.
+                                                    setPrescriptionSource(
+                                                        'external',
+                                                    );
+                                                    prescriptionForm.setData(
+                                                        (data) => ({
+                                                            ...data,
+                                                            source: 'external',
+                                                            product_id: '',
+                                                            external_name: [
+                                                                chosen.name,
+                                                                chosen.strength,
+                                                            ]
+                                                                .filter(Boolean)
+                                                                .join(' '),
+                                                        }),
+                                                    );
+
+                                                    return;
+                                                }
+
                                                 prescriptionForm.setData(
                                                     'product_id',
                                                     event.target.value,
-                                                )
-                                            }
+                                                );
+                                            }}
                                             required
                                             className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                                         >
@@ -715,8 +749,14 @@ export default function ConsultationShow({
                                                         {product.dosage_form
                                                             ? ` · ${product.dosage_form}`
                                                             : ''}
-                                                        {` · ${product.available_quantity} ${product.unit}`}
-                                                        {` · expires ${product.next_expiry}`}
+                                                        {Number(
+                                                            product.available_quantity,
+                                                        ) < 1
+                                                            ? ' · OUT OF STOCK (buy outside)'
+                                                            : ` · ${product.available_quantity} ${product.unit}`}
+                                                        {product.next_expiry
+                                                            ? ` · expires ${product.next_expiry}`
+                                                            : ''}
                                                         {product.price
                                                             ? ` · ${product.price.currency} ${product.price.amount} per ${product.unit}`
                                                             : ' · no price set'}

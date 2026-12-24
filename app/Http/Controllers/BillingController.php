@@ -128,6 +128,7 @@ class BillingController extends Controller
                         'charges' => $charges
                             ->map(fn (Charge $charge): array => [
                                 'id' => $charge->id,
+                                'prescription_id' => $charge->charge_source_type === 'prescription' ? $charge->charge_source_id : null,
                                 'service' => $charge->service->name,
                                 'voidable' => in_array($charge->charge_source_type, ReverseChargeSource::VOIDABLE, true),
                                 'quantity' => $charge->quantity,

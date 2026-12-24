@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Pharmacy\BilledForDispensing;
 use App\Actions\Pharmacy\Dispense;
+use App\Actions\Prescriptions\BuyOutside;
 use App\Actions\Queue\HandOver;
 use App\Actions\Queue\SignedInRoom;
 use App\Actions\Visits\CloseVisit;
@@ -102,6 +103,14 @@ class HandOverController extends Controller
         $close->handle($request->user(), $visit, $request);
 
         return $this->done('Visit closed.', $type === 'billing' ? 'billing.index' : 'consultations.index');
+    }
+
+    public function buyOutside(Request $request, Visit $visit, string $prescription, BuyOutside $action): RedirectResponse
+    {
+        $this->room($request, $visit, 'billing', 'billing.create_invoice');
+        $action->handle($request->user(), Prescription::query()->where('visit_id', $visit->id)->whereKey($prescription)->firstOrFail(), $request);
+
+        return $this->done('Marked to be bought outside.', 'billing.index');
     }
 
     private function openLines(Visit $visit): Collection
