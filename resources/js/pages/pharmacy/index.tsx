@@ -1,3 +1,4 @@
+import { RoomNotice } from '@/components/room-notice';
 import { Head, Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -147,8 +148,8 @@ function ExpiryAlerts({
                                     </span>
                                 </p>
                                 <p className="text-muted-foreground">
-                                    {batch.quantity_on_hand} {batch.product.unit}{' '}
-                                    remaining
+                                    {batch.quantity_on_hand}{' '}
+                                    {batch.product.unit} remaining
                                 </p>
                             </div>
                         </div>
@@ -170,7 +171,9 @@ export default function PharmacyIndex({
     reorderAlerts,
     expiredBatches,
     expiringBatches,
+    isSignedInToPharmacyRoom,
 }: {
+    isSignedInToPharmacyRoom: boolean;
     products: Paginated<ProductStock>;
     stats: PharmacyStats;
     reorderAlerts: ReorderAlert[];
@@ -191,6 +194,8 @@ export default function PharmacyIndex({
                         Available quantities exclude expired stock.
                     </p>
                 </div>
+
+                {!isSignedInToPharmacyRoom && <RoomNotice type="pharmacy" />}
 
                 <section
                     aria-label="Inventory summary"

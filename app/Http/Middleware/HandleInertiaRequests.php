@@ -59,15 +59,22 @@ class HandleInertiaRequests extends Middleware
                 $request->session()->forget('room_id');
             }
 
-            // With only one triage room there is nothing to choose.
-            $triageRooms = $rooms->where('type', 'triage');
+            // With only one suitable room there is nothing to choose.
+            foreach ([
+                'triage.index' => ['triage', 'triage.record'],
+                'laboratory.index' => ['laboratory', 'laboratory.view'],
+                'billing.index' => ['billing', 'billing.view'],
+                'pharmacy.index' => ['pharmacy', 'pharmacy.view'],
+            ] as $route => [$type, $permission]) {
+                $suitable = $rooms->where('type', $type);
 
-            if ($selectedRoom === null
-                && $request->routeIs('triage.index')
-                && $user->can('triage.record')
-                && $triageRooms->count() === 1) {
-                $selectedRoom = $triageRooms->first();
-                $request->session()->put('room_id', $selectedRoom->id);
+                if ($request->routeIs($route)
+                    && $selectedRoom?->type !== $type
+                    && $user->can($permission)
+                    && $suitable->count() === 1) {
+                    $selectedRoom = $suitable->first();
+                    $request->session()->put('room_id', $selectedRoom->id);
+                }
             }
 
             $currentRoom = $selectedRoom === null ? null : [

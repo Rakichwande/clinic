@@ -29,6 +29,8 @@ type QueueEntry = {
     id: string;
     emergency: boolean;
     queued_at: string;
+    from_room: string | null;
+    waiting_minutes: number | null;
     status: string;
     room: string | null;
     triage_room_id: string | null;
@@ -48,13 +50,7 @@ type QueueEntry = {
 
 type PaginatedQueue = { data: QueueEntry[]; links: PageLink[] };
 
-function AssignRoom({
-    entry,
-    rooms,
-}: {
-    entry: QueueEntry;
-    rooms: Service[];
-}) {
+function AssignRoom({ entry, rooms }: { entry: QueueEntry; rooms: Service[] }) {
     if (entry.status === 'awaiting_payment') {
         return (
             <p className="text-sm text-warning">
@@ -230,14 +226,11 @@ export default function QueueIndex({
                                 </span>
                             </div>
                             <div className="grid text-sm">
-                                <span className="font-medium">
-                                    Since{' '}
-                                    {new Date(
-                                        entry.queued_at,
-                                    ).toLocaleTimeString([], {
-                                        hour: '2-digit',
-                                        minute: '2-digit',
-                                    })}
+                                <span className="font-medium tabular-nums">
+                                    Waiting {entry.waiting_minutes ?? '—'} min
+                                </span>
+                                <span className="text-muted-foreground">
+                                    From {entry.from_room ?? '—'}
                                 </span>
                                 <span className="text-muted-foreground">
                                     {entry.visit.payer ?? 'No payer'}

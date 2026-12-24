@@ -33,12 +33,13 @@ class QueueController extends Controller
                 'visit:id,facility_id,branch_id,patient_id,payer_id,status,emergency,started_at',
                 'visit.payer:id,name,type',
                 'room:id,facility_id,name,type',
+                'fromRoom:id,facility_id,name',
                 'destinationRoom:id,facility_id,name',
                 'visit.charges:id,facility_id,visit_id,service_id,payer_id,currency,quantity,unit_price,total_amount,status',
                 'visit.charges.service:id,name',
             ])
             ->orderByDesc('emergency')
-            ->orderBy('queued_at')
+            ->orderBy('arrived_at')
             ->orderBy('id')
             ->paginate(50)
             ->withQueryString()
@@ -50,6 +51,10 @@ class QueueController extends Controller
                 'destination_room' => $entry->destinationRoom?->name,
                 'emergency' => $entry->emergency,
                 'queued_at' => $entry->queued_at->toIso8601String(),
+                'from_room' => $entry->fromRoom?->name,
+                'waiting_minutes' => $entry->arrived_at === null
+                    ? null
+                    : max(0, (int) $entry->arrived_at->diffInMinutes(now())),
                 'patient' => [
                     'id' => $entry->patient->id,
                     'patient_number' => $entry->patient->patient_number,

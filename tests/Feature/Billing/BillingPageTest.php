@@ -5,6 +5,7 @@ use App\Models\Charge;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\Role;
+use App\Models\Room;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\Visit;
@@ -34,6 +35,12 @@ it('renders pending visits with their unbilled charges', function () {
     $user = User::factory()->create([
         'facility_id' => $facility->id,
         'role_id' => $role->id,
+    ]);
+
+    // One cashier room, so the user is signed in to it automatically.
+    Room::withoutGlobalScopes()->create([
+        'facility_id' => $facility->id, 'branch_id' => $branch->id,
+        'name' => 'Cashier', 'type' => 'billing', 'is_active' => true,
     ]);
 
     $this->actingAs($user)

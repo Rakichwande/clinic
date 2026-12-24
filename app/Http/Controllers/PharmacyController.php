@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Queue\SignedInRoom;
 use App\Models\Batch;
 use App\Models\Product;
 use Illuminate\Database\Eloquent\Builder;
@@ -12,7 +13,7 @@ use Inertia\Response;
 
 class PharmacyController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, SignedInRoom $signedInRoom): Response
     {
         $this->authorize('pharmacy.view');
 
@@ -129,6 +130,7 @@ class PharmacyController extends Controller
             ]);
 
         return Inertia::render('pharmacy/index', [
+            'isSignedInToPharmacyRoom' => $signedInRoom->ofType($request, 'pharmacy') !== null,
             'products' => $products,
             'stats' => [
                 'active_products' => $products->total(),

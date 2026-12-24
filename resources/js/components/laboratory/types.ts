@@ -52,7 +52,7 @@ export type QueuedPatient = {
     name: string;
     patient_number: string;
     emergency: boolean;
-    at_cashier: boolean;
+    not_sent: boolean;
 };
 
 export function statusLabel(order: LabOrder): string {

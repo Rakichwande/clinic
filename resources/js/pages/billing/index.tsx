@@ -1,3 +1,4 @@
+import { RoomNotice } from '@/components/room-notice';
 import { Form, Head, Link } from '@inertiajs/react';
 import BillingController from '@/actions/App/Http/Controllers/BillingController';
 import InputError from '@/components/input-error';
@@ -162,7 +163,9 @@ export default function BillingIndex({
     recentShifts,
     canOpenCashShift,
     canCloseCashShift,
+    isSignedInToBillingRoom,
 }: {
+    isSignedInToBillingRoom: boolean;
     branchName: string;
     pendingVisits: Paginated<PendingVisit>;
     invoices: Paginated<Invoice>;
@@ -185,6 +188,8 @@ export default function BillingIndex({
                         record payments.
                     </p>
                 </header>
+
+                {!isSignedInToBillingRoom && <RoomNotice type="billing" />}
 
                 <section className="grid gap-4">
                     <div>
