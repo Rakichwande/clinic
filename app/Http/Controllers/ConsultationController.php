@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Consultations\RecordConsultation;
+use App\Actions\Visits\CreateChargeForVisit;
 use App\Http\Requests\StoreConsultationRequest;
 use App\Models\ClinicalEntry;
 use App\Models\Consultation;
@@ -87,7 +88,7 @@ class ConsultationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Visit $visit): Response
+    public function show(Request $request, Visit $visit, CreateChargeForVisit $createCharge): Response
     {
         $this->authorize('consultations.view', $visit);
 
@@ -190,7 +191,8 @@ class ConsultationController extends Controller
                 ->withSum(['batches as available_quantity' => $eligibleBatches], 'quantity_on_hand')
                 ->orderBy('name')
                 ->orderBy('id')
-                ->get(['id', 'name', 'generic_name', 'dosage_form', 'strength', 'unit'])
+                ->withMin(['batches as next_expiry' => $eligibleBatches], 'expiry_date')
+                ->get(['id', 'service_id', 'name', 'generic_name', 'dosage_form', 'strength', 'unit'])
                 ->map(fn (Product $product): array => [
                     'id' => $product->id,
                     'name' => $product->name,
@@ -199,6 +201,10 @@ class ConsultationController extends Controller
                     'strength' => $product->strength,
                     'unit' => $product->unit,
                     'available_quantity' => (string) $product->available_quantity,
+                    'next_expiry' => substr((string) $product->next_expiry, 0, 10),
+                    'price' => $product->service_id === null ? null : $createCharge
+                        ->currentPrice($request->user()->facility_id, $visit, $product->service_id)
+                        ?->only(['currency', 'amount']),
                 ]);
         }
 
@@ -216,6 +222,7 @@ class ConsultationController extends Controller
                 'strength' => $prescription->product?->strength,
                 'dosage_form' => $prescription->product?->dosage_form,
                 'external' => $prescription->product_id === null,
+                'status' => $prescription->status,
                 'dose' => $prescription->dose,
                 'route' => $prescription->route,
                 'frequency' => $prescription->frequency,

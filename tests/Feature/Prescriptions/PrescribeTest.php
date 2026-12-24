@@ -5,9 +5,11 @@ use App\Models\Branch;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\Prescription;
+use App\Models\Price;
 use App\Models\Product;
 use App\Models\QueueEntry;
 use App\Models\Role;
+use App\Models\Service;
 use App\Models\User;
 use App\Models\Visit;
 
@@ -51,6 +53,17 @@ function consultedPrescriptionQueueEntry(
     ]);
 }
 
+function priceMedicine(Product $product, string $amount = '50.00'): void
+{
+    $service = Service::factory()->create(['facility_id' => $product->facility_id]);
+    Price::factory()->create([
+        'facility_id' => $product->facility_id, 'service_id' => $service->id,
+        'payer_id' => null, 'amount' => $amount, 'currency' => 'SSP',
+        'effective_from' => null, 'effective_to' => null,
+    ]);
+    $product->update(['service_id' => $service->id]);
+}
+
 function prescriptionInput(array $overrides = []): array
 {
     return array_merge([
@@ -85,6 +98,7 @@ it('records a prescription from an active medicine with enough unexpired stock',
         'quantity_on_hand' => '5.000',
     ]);
     $user = prescriptionTestUser($facility);
+    priceMedicine($product);
 
     $this->actingAs($user)
         ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
@@ -117,7 +131,10 @@ it('records a prescription from an active medicine with enough unexpired stock',
         'event' => 'prescriptions.created',
         'subject_id' => $prescription->id,
     ]);
-    $this->assertDatabaseCount('charges', 0);
+    $this->assertDatabaseHas('charges', [
+        'charge_source_type' => 'prescription', 'charge_source_id' => $prescription->id,
+        'quantity' => 10, 'total_amount' => '500.00', 'status' => 'pending',
+    ]);
 });
 
 it('records an external prescription without stock or a charge and provides a print view', function () {

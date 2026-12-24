@@ -67,7 +67,7 @@ class PhaseOneDemoSeeder extends Seeder
                 'Triage Nurse' => ['triage.view', 'triage.record', 'queue.view'],
                 'Doctor' => ['consultations.view', 'consultations.record', 'orders.create', 'prescriptions.create', 'queue.view'],
                 'Lab Technician' => ['laboratory.view', 'laboratory.collect', 'laboratory.results.enter', 'laboratory.results.approve', 'orders.create', 'queue.view'],
-                'Cashier' => ['billing.view', 'billing.create_invoice', 'billing.take_payment', 'billing.shift.open', 'billing.shift.close', 'queue.view'],
+                'Cashier' => ['billing.view', 'billing.create_invoice', 'billing.take_payment', 'billing.void_item', 'billing.shift.open', 'billing.shift.close', 'queue.view'],
             ] as $name => $permissions) {
                 $roles[$name] = Role::withoutGlobalScope('facility')->updateOrCreate(
                     ['facility_id' => $facility->id, 'name' => $name],

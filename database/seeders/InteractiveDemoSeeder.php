@@ -781,6 +781,10 @@ class InteractiveDemoSeeder extends Seeder
             $product->update($productAttributes);
         }
 
+        $medicine = $this->seedService($facility, 'DEMO-MED-PARA', 'Paracetamol 500 mg tablet', 'medicine');
+        $this->seedPrice($facility, $medicine, null, '50.00');
+        $product->update(['service_id' => $medicine->id]);
+
         foreach ([
             [
                 'batch_number' => 'DEMO-EXPIRED',

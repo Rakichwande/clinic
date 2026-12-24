@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Prescriptions\CancelPrescription;
 use App\Actions\Prescriptions\Prescribe;
 use App\Http\Requests\StorePrescriptionRequest;
 use App\Models\Prescription;
@@ -39,6 +40,20 @@ class PrescriptionController extends Controller
         return to_route('visits.consultations.show', $visit);
     }
 
+    public function destroy(Request $request, Visit $visit, string $prescription, CancelPrescription $action): RedirectResponse
+    {
+        $this->authorize('prescriptions.create', $visit);
+        $action->handle($request->user(), Prescription::query()
+            ->where('facility_id', $request->user()->facility_id)
+            ->where('branch_id', $request->session()->get('branch_id'))
+            ->where('visit_id', $visit->id)
+            ->whereKey($prescription)
+            ->firstOrFail(), $request);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Prescription cancelled.']);
+
+        return to_route('visits.consultations.show', $visit);
+    }
+
     public function print(Request $request, Visit $visit, string $prescription): Response
     {
         $this->authorize('prescriptions.create', $visit);
@@ -52,6 +67,7 @@ class PrescriptionController extends Controller
             ->where('branch_id', $branchId)
             ->where('visit_id', $visit->id)
             ->whereNull('product_id')
+            ->where('status', '!=', 'cancelled')
             ->whereKey($prescription)
             ->with('patient:id,facility_id,branch_id,patient_number,name')
             ->firstOrFail();

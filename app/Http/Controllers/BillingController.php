@@ -6,12 +6,16 @@ use App\Actions\Billing\BillingAmount;
 use App\Actions\Billing\CloseCashShift;
 use App\Actions\Billing\CreateInvoice;
 use App\Actions\Billing\OpenCashShift;
+use App\Actions\Billing\ReverseChargeSource;
 use App\Actions\Billing\TakePayment;
+use App\Actions\Billing\VoidCharge;
+use App\Actions\Billing\VoidItem;
 use App\Actions\Queue\SignedInRoom;
 use App\Http\Requests\CloseCashShiftRequest;
 use App\Http\Requests\OpenCashShiftRequest;
 use App\Http\Requests\StoreInvoiceRequest;
 use App\Http\Requests\StorePaymentRequest;
+use App\Http\Requests\VoidBillingRequest;
 use App\Models\Branch;
 use App\Models\CashShift;
 use App\Models\Charge;
@@ -124,6 +128,7 @@ class BillingController extends Controller
                             ->map(fn (Charge $charge): array => [
                                 'id' => $charge->id,
                                 'service' => $charge->service->name,
+                                'voidable' => in_array($charge->charge_source_type, ReverseChargeSource::VOIDABLE, true),
                                 'quantity' => $charge->quantity,
                                 'unit_price' => $charge->unit_price,
                                 'total_amount' => $charge->total_amount,
@@ -145,7 +150,7 @@ class BillingController extends Controller
             ->with([
                 'visit.patient:id,facility_id,patient_number,name',
                 'payer:id,facility_id,name,type',
-                'items',
+                'items.charge:id,facility_id,charge_source_type',
                 'payments',
             ])
             ->orderByDesc('issued_at')
@@ -185,6 +190,8 @@ class BillingController extends Controller
                             'unit_price' => $item->unit_price,
                             'total_amount' => $item->total_amount,
                             'status' => $item->status,
+                            'voidable' => $item->status === 'active'
+                                && in_array($item->charge?->charge_source_type, ReverseChargeSource::VOIDABLE, true),
                         ])
                         ->values()
                         ->all(),
@@ -219,6 +226,7 @@ class BillingController extends Controller
             'invoices' => $invoices,
             'canCreateInvoices' => $actor->can('billing.create_invoice'),
             'canTakePayments' => $actor->can('billing.take_payment'),
+            'canVoid' => $actor->hasPermissionTo('billing.void_item'),
             'activeShift' => $activeShift === null ? null : $this->serializeCashShift($activeShift),
             'recentShifts' => $recentShifts
                 ->map(fn (CashShift $shift): array => $this->serializeCashShift($shift))
@@ -499,5 +507,23 @@ class BillingController extends Controller
         }
 
         return $paidMinorUnits;
+    }
+
+    public function voidCharge(VoidBillingRequest $request, Charge $charge, VoidCharge $action): RedirectResponse
+    {
+        abort_unless($charge->visit->branch_id === $request->session()->get('branch_id'), 404);
+        $action->handle($request->user(), $charge, $request->validated('reason'), $request);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Charge voided.']);
+
+        return to_route('billing.index');
+    }
+
+    public function voidItem(VoidBillingRequest $request, InvoiceItem $item, VoidItem $action): RedirectResponse
+    {
+        abort_unless($item->invoice->branch_id === $request->session()->get('branch_id'), 404);
+        $action->handle($request->user(), $item, $request->validated('reason'), $request);
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Invoice item voided.']);
+
+        return to_route('billing.index');
     }
 }

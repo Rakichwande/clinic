@@ -3,10 +3,12 @@
 namespace App\Actions\Prescriptions;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Visits\CreateChargeForVisit;
 use App\Models\Batch;
 use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\QueueEntry;
+use App\Models\Service;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Http\Request;
@@ -15,7 +17,7 @@ use Illuminate\Validation\ValidationException;
 
 class Prescribe
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private CreateChargeForVisit $createCharge) {}
 
     /**
      * @param  array{
@@ -95,6 +97,20 @@ class Prescribe
                         'product_id' => 'The selected medicine does not have enough in-stock, unexpired quantity.',
                     ]);
                 }
+
+                // Charges count whole units, and nothing is prescribed from stock without a price.
+                if ($this->quantityInMilliunits((string) $data['quantity']) % 1000 !== 0) {
+                    throw ValidationException::withMessages([
+                        'quantity' => 'Stock medicines are billed in whole units.',
+                    ]);
+                }
+
+                if ($product->service_id === null
+                    || $this->createCharge->currentPrice($actor->facility_id, $lockedVisit, $product->service_id) === null) {
+                    throw ValidationException::withMessages([
+                        'product_id' => 'No current price is set for this medicine. Ask an administrator to add one.',
+                    ]);
+                }
             } else {
                 $externalName = trim($data['external_name']);
             }
@@ -116,6 +132,18 @@ class Prescribe
                 'status' => 'prescribed',
                 'prescribed_at' => now(),
             ]);
+
+            if ($product !== null) {
+                $this->createCharge->handle(
+                    $actor,
+                    $lockedVisit,
+                    Service::withoutGlobalScopes()->where('facility_id', $actor->facility_id)->findOrFail($product->service_id),
+                    'prescription',
+                    $prescription->id,
+                    $request,
+                    (int) $data['quantity'],
+                );
+            }
 
             $this->recordAuditEvent->handle(
                 $actor,

@@ -3,11 +3,14 @@
 namespace App\Actions\Billing;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Laboratory\RouteLabPatient;
+use App\Actions\Queue\ReleaseToTriage;
 use App\Models\Charge;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -15,7 +18,12 @@ use RuntimeException;
 
 class VoidItem
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(
+        private RecordAuditEvent $recordAuditEvent,
+        private ReverseChargeSource $reverseSource,
+        private RouteLabPatient $routeLabPatient,
+        private ReleaseToTriage $releaseToTriage,
+    ) {}
 
     public function handle(
         User $actor,
@@ -97,6 +105,12 @@ class VoidItem
                 ]);
             }
 
+            $this->reverseSource->handle(Charge::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->whereKey($lockedItem->charge_id)
+                ->lockForUpdate()
+                ->firstOrFail());
+
             $oldTotalAmount = $lockedInvoice->total_amount;
             $lockedItem->update([
                 'status' => 'void',
@@ -122,6 +136,21 @@ class VoidItem
                 ->where('facility_id', $actor->facility_id)
                 ->whereKey($lockedItem->charge_id)
                 ->update(['status' => 'void']);
+
+            // Voiding can settle what is left, so finish what a last payment would have done.
+            if ($newStatus === 'paid') {
+                Charge::withoutGlobalScopes()
+                    ->where('facility_id', $actor->facility_id)
+                    ->whereIn('id', $activeItems->where('id', '!=', $lockedItem->id)->pluck('charge_id'))
+                    ->update(['status' => 'paid']);
+            }
+
+            $visit = Visit::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->whereKey($lockedInvoice->visit_id)
+                ->firstOrFail();
+            $this->routeLabPatient->handle($visit);
+            $this->releaseToTriage->handle($visit);
 
             $this->recordAuditEvent->handle(
                 $actor,

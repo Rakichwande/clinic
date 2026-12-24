@@ -42,10 +42,13 @@ type AvailableProduct = {
     strength: string | null;
     unit: string;
     available_quantity: string;
+    next_expiry: string;
+    price: { currency: string; amount: string } | null;
 };
 
 type VisitPrescription = {
     id: string;
+    status: string;
     medicine_name: string;
     strength: string | null;
     dosage_form: string | null;
@@ -258,6 +261,11 @@ export default function ConsultationShow({
         availableProducts.length > 0 ? 'stock' : 'external';
     const [prescriptionSource, setPrescriptionSource] =
         useState<PrescriptionSource>(defaultPrescriptionSource);
+    const [course, setCourse] = useState({
+        perDose: '',
+        perDay: '',
+        days: '',
+    });
     const orderForm = useForm<TestOrderFormData>({
         service_id: '',
         clinical_notes: '',
@@ -300,11 +308,37 @@ export default function ConsultationShow({
         });
     }
 
+    function changeCourse(field: keyof typeof course, value: string) {
+        const next = { ...course, [field]: value };
+        setCourse(next);
+        const total =
+            Number(next.perDose) * Number(next.perDay) * Number(next.days);
+
+        if (total > 0) {
+            const unit = availableProducts.find(
+                (product) => product.id === prescriptionForm.data.product_id,
+            )?.unit;
+            prescriptionForm.setData((data) => ({
+                ...data,
+                dose: `${next.perDose}${unit ? ` ${unit}` : ''}`,
+                frequency: `${next.perDay} times a day`,
+                duration: `${next.days} days`,
+                // Stock is billed in whole units, so round up.
+                quantity: String(
+                    prescriptionSource === 'stock'
+                        ? Math.ceil(total - 1e-9)
+                        : total,
+                ),
+            }));
+        }
+    }
+
     function submitPrescription(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
         prescriptionForm.post(PrescriptionController.store.url(visit.id), {
             onSuccess: () => {
                 prescriptionForm.reset();
+                setCourse({ perDose: '', perDay: '', days: '' });
                 setPrescriptionSource(defaultPrescriptionSource);
                 prescriptionForm.setData('source', defaultPrescriptionSource);
             },
@@ -640,6 +674,10 @@ export default function ConsultationShow({
                                                             ? ` · ${product.dosage_form}`
                                                             : ''}
                                                         {` · ${product.available_quantity} ${product.unit}`}
+                                                        {` · expires ${product.next_expiry}`}
+                                                        {product.price
+                                                            ? ` · ${product.price.currency} ${product.price.amount} per ${product.unit}`
+                                                            : ' · no price set'}
                                                     </option>
                                                 ),
                                             )}
@@ -683,6 +721,38 @@ export default function ConsultationShow({
                                         </p>
                                     </div>
                                 )}
+
+                                <fieldset className="grid gap-3 sm:grid-cols-3">
+                                    <legend className="mb-2 text-sm font-medium">
+                                        Calculate total (optional)
+                                    </legend>
+                                    {(
+                                        [
+                                            ['perDose', 'Amount per dose'],
+                                            ['perDay', 'Times per day'],
+                                            ['days', 'Days'],
+                                        ] as const
+                                    ).map(([field, label]) => (
+                                        <div key={field} className="grid gap-2">
+                                            <Label htmlFor={`calc_${field}`}>
+                                                {label}
+                                            </Label>
+                                            <Input
+                                                id={`calc_${field}`}
+                                                type="number"
+                                                min="0"
+                                                step="any"
+                                                value={course[field]}
+                                                onChange={(event) =>
+                                                    changeCourse(
+                                                        field,
+                                                        event.target.value,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    ))}
+                                </fieldset>
 
                                 <div className="grid gap-3 sm:grid-cols-2">
                                     {(
@@ -833,13 +903,47 @@ export default function ConsultationShow({
                                                     {prescription.external
                                                         ? 'External'
                                                         : 'Facility stock'}
+                                                    {prescription.status ===
+                                                        'cancelled' &&
+                                                        ' · Cancelled'}
                                                     {' · '}
                                                     {new Date(
                                                         prescription.prescribed_at,
                                                     ).toLocaleString()}
                                                 </p>
                                             </div>
-                                            {prescription.external && (
+                                            {prescription.status ===
+                                                'prescribed' &&
+                                                canPrescribe && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        className="print:hidden"
+                                                        onClick={() =>
+                                                            router.delete(
+                                                                PrescriptionController.destroy.url(
+                                                                    {
+                                                                        visit: visit.id,
+                                                                        prescription:
+                                                                            prescription.id,
+                                                                    },
+                                                                ),
+                                                                {
+                                                                    onError: (
+                                                                        errors,
+                                                                    ) =>
+                                                                        alert(
+                                                                            errors.prescription,
+                                                                        ),
+                                                                },
+                                                            )
+                                                        }
+                                                    >
+                                                        Cancel prescription
+                                                    </Button>
+                                                )}
+                                            {prescription.external &&
+                                                prescription.status !==
+                                                    'cancelled' && (
                                                 <Button
                                                     variant="outline"
                                                     asChild
