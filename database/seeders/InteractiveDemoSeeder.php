@@ -317,7 +317,7 @@ class InteractiveDemoSeeder extends Seeder
             $request = $this->demoRequest();
             $visit = $this->startVisit->handle($admin, $patient, $branch->id, ['payer_id' => $payer->id, 'emergency' => false], $request);
             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request);
+            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
             $this->walkThrough($branch, $visit, $nurse, $doctor, 'consulted', $number);
 
             $serviceIds = Service::withoutGlobalScopes()
@@ -471,7 +471,7 @@ class InteractiveDemoSeeder extends Seeder
             $request,
         );
 
-        $this->sendToQueue->handle($actor, $visit, $branch->id, $request);
+        $this->sendToQueue->handle($actor, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
     }
 
     /**
@@ -526,7 +526,7 @@ class InteractiveDemoSeeder extends Seeder
                 $request,
             );
             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request);
+            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
 
             if ($stage !== 'waiting') {
                 $this->walkThrough($branch, $visit, $nurse, $doctor, $stage, $number);

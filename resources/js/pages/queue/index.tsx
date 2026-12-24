@@ -1,5 +1,6 @@
 import { Form, Head, Link, usePage } from '@inertiajs/react';
 import ChargeController from '@/actions/App/Http/Controllers/ChargeController';
+import QueueController from '@/actions/App/Http/Controllers/QueueController';
 import InputError from '@/components/input-error';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,6 +31,7 @@ type QueueEntry = {
     queued_at: string;
     status: string;
     room: string | null;
+    triage_room_id: string | null;
     destination_room: string | null;
     patient: {
         id: string;
@@ -45,6 +47,53 @@ type QueueEntry = {
 };
 
 type PaginatedQueue = { data: QueueEntry[]; links: PageLink[] };
+
+function AssignRoom({
+    entry,
+    rooms,
+}: {
+    entry: QueueEntry;
+    rooms: Service[];
+}) {
+    if (entry.status === 'awaiting_payment') {
+        return (
+            <p className="text-sm text-warning">
+                Room can be assigned after payment
+            </p>
+        );
+    }
+
+    return (
+        <Form
+            {...QueueController.assign.form(entry.visit.id)}
+            className="flex flex-wrap items-center gap-2"
+        >
+            {({ processing, errors }) => (
+                <>
+                    <select
+                        key={entry.triage_room_id ?? ''}
+                        name="room_id"
+                        aria-label={`Triage room for ${entry.patient.name}`}
+                        defaultValue={entry.triage_room_id ?? ''}
+                        required
+                        className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                    >
+                        <option value="">Select triage room</option>
+                        {rooms.map((room) => (
+                            <option key={room.id} value={room.id}>
+                                {room.name}
+                            </option>
+                        ))}
+                    </select>
+                    <Button disabled={processing}>
+                        {entry.triage_room_id ? 'Change room' : 'Send'}
+                    </Button>
+                    <InputError message={errors.room_id} />
+                </>
+            )}
+        </Form>
+    );
+}
 
 function FeeStatus({
     entry,
@@ -114,10 +163,14 @@ export default function QueueIndex({
     queueEntries,
     consultationServices,
     canViewTriage,
+    canAssignRooms,
+    triageRooms,
 }: {
     queueEntries: PaginatedQueue;
     consultationServices: Service[];
     canViewTriage: boolean;
+    canAssignRooms: boolean;
+    triageRooms: Service[];
 }) {
     const { auth } = usePage().props;
 
@@ -196,14 +249,24 @@ export default function QueueIndex({
                                     )}
                                 >
                                     {entry.status === 'awaiting_payment'
-                                        ? `Pay first, then ${entry.destination_room}`
-                                        : `In ${entry.room}`}
+                                        ? `Pay first, then ${entry.destination_room ?? 'assign a room'}`
+                                        : entry.triage_room_id
+                                          ? `In ${entry.room}`
+                                          : 'Awaiting triage room'}
                                 </span>
                             </div>
-                            <FeeStatus
-                                entry={entry}
-                                services={consultationServices}
-                            />
+                            <div className="grid gap-2">
+                                <FeeStatus
+                                    entry={entry}
+                                    services={consultationServices}
+                                />
+                                {canAssignRooms && (
+                                    <AssignRoom
+                                        entry={entry}
+                                        rooms={triageRooms}
+                                    />
+                                )}
+                            </div>
                         </li>
                     ))}
                 </ul>

@@ -187,6 +187,9 @@ export default function PatientResults({
                                                     name="triage_room_id"
                                                     className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                                                 >
+                                                    <option value="">
+                                                        Assign later from queue
+                                                    </option>
                                                     {triageRooms.map((room) => (
                                                         <option
                                                             key={room.id}

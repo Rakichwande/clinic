@@ -57,6 +57,11 @@ class StoreVisitRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                // An emergency must never sit unassigned where triage cannot see it.
+                if ($this->boolean('emergency') && ! $this->filled('triage_room_id')) {
+                    $validator->errors()->add('triage_room_id', 'Choose the triage room for an emergency.');
+                }
+
                 if ($validator->errors()->isNotEmpty() || $this->boolean('emergency') || $this->filled('service_id')) {
                     return;
                 }

@@ -58,7 +58,9 @@ class VisitController extends Controller
             'type' => 'success',
             'message' => $entry?->status === 'awaiting_payment'
                 ? 'Visit started. Send the patient to the cashier; they join triage after paying.'
-                : 'Visit started and patient sent to triage.',
+                : ($entry?->room?->type === 'triage'
+                    ? 'Visit started and patient sent to triage.'
+                    : 'Visit started. Assign a triage room from the queue.'),
         ]);
 
         return to_route('queue.index');
