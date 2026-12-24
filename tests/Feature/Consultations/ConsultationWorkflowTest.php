@@ -5,6 +5,7 @@ use App\Models\Branch;
 use App\Models\Consultation;
 use App\Models\Diagnosis;
 use App\Models\Facility;
+use App\Models\Icd11Code;
 use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\Role;
@@ -150,7 +151,7 @@ it('records consultation notes and multiple diagnoses in one transaction', funct
             'diagnoses' => [
                 [
                     'diagnosis' => 'Provisional condition',
-                    'icd_code' => 'R50.9',
+                    'icd_code' => tap('MG26', fn (string $code) => Icd11Code::query()->insert(['code' => $code, 'title' => 'Fever of other or unknown origin', 'chapter' => '21'])),
                     'type' => 'provisional',
                 ],
                 [

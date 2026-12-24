@@ -1,4 +1,7 @@
+import { IcdPicker } from '@/components/consultation/icd-picker';
+import type { IcdCode } from '@/components/consultation/icd-picker';
 import { useForm } from '@inertiajs/react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
 import ConsultationController from '@/actions/App/Http/Controllers/ConsultationController';
 import type { ClinicalEntry } from '@/components/consultation/types';
@@ -20,6 +23,7 @@ export function FinishConsultationForm({
     entries: ClinicalEntry[];
 }) {
     const form = useForm({ examination: '', assessment: '', plan: '' });
+    const [coded, setCoded] = useState<IcdCode[]>([]);
     const of = (category: string) =>
         entries.filter((e) => e.category === category).map((e) => e.body);
     const complaints = of('complaint').join('; ');
@@ -32,11 +36,18 @@ export function FinishConsultationForm({
             ...data,
             chief_complaint: complaints,
             history: of('present_illness').join('\n'),
-            diagnoses: impressions.map((diagnosis) => ({
-                diagnosis,
-                icd_code: '',
-                type: 'provisional',
-            })),
+            diagnoses: [
+                ...coded.map((item) => ({
+                    diagnosis: item.title,
+                    icd_code: item.code,
+                    type: 'provisional',
+                })),
+                ...impressions.map((diagnosis) => ({
+                    diagnosis,
+                    icd_code: '',
+                    type: 'provisional',
+                })),
+            ],
         }));
         form.post(ConsultationController.store.url(visitId));
     }
@@ -57,6 +68,29 @@ export function FinishConsultationForm({
                     <InputError message={errors[name]} />
                 </div>
             ))}
+            <div className="grid gap-2">
+                <Label>ICD-11 diagnosis</Label>
+                {coded.map((item) => (
+                    <button
+                        key={item.code}
+                        type="button"
+                        className="text-left text-sm"
+                        onClick={() =>
+                            setCoded(coded.filter((c) => c.code !== item.code))
+                        }
+                    >
+                        <strong>{item.code}</strong> {item.title} · remove
+                    </button>
+                ))}
+                <IcdPicker
+                    onPick={(picked) =>
+                        setCoded((current) => [
+                            ...current.filter((c) => c.code !== picked.code),
+                            picked,
+                        ])
+                    }
+                />
+            </div>
             {Object.entries(errors)
                 .filter(([key]) => !fields.some(([name]) => name === key))
                 .map(([key, message]) => (

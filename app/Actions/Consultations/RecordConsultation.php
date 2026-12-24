@@ -102,6 +102,7 @@ class RecordConsultation
                     'icd_code' => $diagnosisData['icd_code'] ?? null,
                     'diagnosis' => $diagnosisData['diagnosis'],
                     'type' => $diagnosisData['type'],
+                    'recorded_by' => $actor->id,
                     'recorded_at' => now(),
                 ]);
             }
