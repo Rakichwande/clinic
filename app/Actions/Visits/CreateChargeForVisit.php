@@ -24,32 +24,7 @@ class CreateChargeForVisit
         Request $request,
         int $quantity = 1,
     ): Charge {
-        $today = now()->toDateString();
-        $activePrices = Price::query()
-            ->where('facility_id', $actor->facility_id)
-            ->where('service_id', $service->id)
-            ->where(function ($query) use ($today): void {
-                $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', $today);
-            })
-            ->where(function ($query) use ($today): void {
-                $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $today);
-            });
-
-        $price = $visit->payer_id === null
-            ? null
-            : (clone $activePrices)
-                ->where('payer_id', $visit->payer_id)
-                ->orderByDesc('effective_from')
-                ->orderByDesc('id')
-                ->lockForUpdate()
-                ->first();
-
-        $price ??= $activePrices
-            ->whereNull('payer_id')
-            ->orderByDesc('effective_from')
-            ->orderByDesc('id')
-            ->lockForUpdate()
-            ->first();
+        $price = $this->currentPrice($actor->facility_id, $visit, $service->id);
 
         if ($price === null) {
             throw ValidationException::withMessages([
@@ -91,5 +66,36 @@ class CreateChargeForVisit
         );
 
         return $charge;
+    }
+
+    /** The price in force today: the visit payer's own, otherwise the default. */
+    public function currentPrice(string $facilityId, Visit $visit, string $serviceId): ?Price
+    {
+        $today = now()->toDateString();
+        $activePrices = Price::query()
+            ->where('facility_id', $facilityId)
+            ->where('service_id', $serviceId)
+            ->where(function ($query) use ($today): void {
+                $query->whereNull('effective_from')->orWhereDate('effective_from', '<=', $today);
+            })
+            ->where(function ($query) use ($today): void {
+                $query->whereNull('effective_to')->orWhereDate('effective_to', '>=', $today);
+            });
+
+        $price = $visit->payer_id === null
+            ? null
+            : (clone $activePrices)
+                ->where('payer_id', $visit->payer_id)
+                ->orderByDesc('effective_from')
+                ->orderByDesc('id')
+                ->lockForUpdate()
+                ->first();
+
+        return $price ?? $activePrices
+            ->whereNull('payer_id')
+            ->orderByDesc('effective_from')
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->first();
     }
 }

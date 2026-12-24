@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable([
     'facility_id',
+    'service_id',
     'code',
     'name',
     'generic_name',

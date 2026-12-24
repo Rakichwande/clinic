@@ -85,6 +85,7 @@ class VisitSummaryController extends Controller
                     'unit' => $result->testComponent->unit,
                 ]),
             'prescriptions' => Prescription::query()
+                ->where('status', '!=', 'cancelled')
                 ->where('facility_id', $facilityId)
                 ->where('visit_id', $visit->id)
                 ->with('product:id,name')

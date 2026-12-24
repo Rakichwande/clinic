@@ -39,7 +39,7 @@ class CancelLabTest
             }
 
             $locked->update(['status' => 'cancelled']);
-            $charge?->update(['status' => 'voided']);
+            $charge?->update(['status' => 'void']);
 
             $this->recordAuditEvent->handle($actor, 'laboratory.test_cancelled', $request, $locked, [
                 'visit_id' => $locked->visit_id,

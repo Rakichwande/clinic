@@ -92,6 +92,12 @@ Route::middleware(['auth'])->group(function () {
         ->name('billing.invoices.store');
     Route::post('billing/invoices/{invoice}/payments', [BillingController::class, 'takePayment'])
         ->name('billing.payments.store');
+    Route::post('billing/charges/{charge}/void', [BillingController::class, 'voidCharge'])
+        ->name('billing.charges.void');
+    Route::post('billing/items/{item}/void', [BillingController::class, 'voidItem'])
+        ->name('billing.items.void');
+    Route::delete('visits/{visit}/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])
+        ->name('visits.prescriptions.destroy');
     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
         ->name('billing.shifts.open');
     Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])

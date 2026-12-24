@@ -1,3 +1,4 @@
+import { VoidButton } from '@/components/void-button';
 import { RoomNotice } from '@/components/room-notice';
 import { Form, Head, Link } from '@inertiajs/react';
 import BillingController from '@/actions/App/Http/Controllers/BillingController';
@@ -22,6 +23,7 @@ type Paginated<T> = {
 type Charge = {
     id: string;
     service: string;
+    voidable: boolean;
     quantity: number;
     unit_price: string;
     total_amount: string;
@@ -56,6 +58,7 @@ type InvoiceItem = {
     unit_price: string;
     total_amount: string;
     status: string;
+    voidable: boolean;
 };
 
 type Payment = {
@@ -164,7 +167,9 @@ export default function BillingIndex({
     canOpenCashShift,
     canCloseCashShift,
     isSignedInToBillingRoom,
+    canVoid,
 }: {
+    canVoid: boolean;
     isSignedInToBillingRoom: boolean;
     branchName: string;
     pendingVisits: Paginated<PendingVisit>;
@@ -558,6 +563,14 @@ export default function BillingIndex({
                                                                             charge.total_amount,
                                                                         )}
                                                                     </span>
+                                                                    {canVoid &&
+                                                                        charge.voidable && (
+                                                                            <VoidButton
+                                                                                form={BillingController.voidCharge.form(
+                                                                                    charge.id,
+                                                                                )}
+                                                                            />
+                                                                        )}
                                                                 </div>
                                                             ),
                                                         )}
@@ -704,8 +717,16 @@ export default function BillingIndex({
                                                                         {
                                                                             item.description
                                                                         }
+                                                                        {canVoid &&
+                                                                            item.voidable && (
+                                                                                <VoidButton
+                                                                                    form={BillingController.voidItem.form(
+                                                                                        item.id,
+                                                                                    )}
+                                                                                />
+                                                                            )}
                                                                         {item.status ===
-                                                                            'voided' && (
+                                                                            'void' && (
                                                                             <span className="ml-2 text-xs text-muted-foreground">
                                                                                 Voided
                                                                             </span>
