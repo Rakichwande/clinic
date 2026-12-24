@@ -18,6 +18,14 @@ class CollectSampleRequest extends FormRequest
      */
     public function rules(): array
     {
-        return [];
+        return [
+            'specimen' => ['nullable', 'string', 'max:60'],
+            'collected_at' => ['nullable', 'date', 'before_or_equal:+5 minutes'],
+            'received_at' => ['nullable', 'date', 'after_or_equal:collected_at'],
+            'turnaround_time' => ['nullable', 'integer', 'min:1', 'max:10000', 'required_with:turnaround_unit'],
+            'turnaround_unit' => ['nullable', 'in:minutes,hours,days', 'required_with:turnaround_time'],
+            'condition' => ['nullable', 'string', 'max:120'],
+            'tag' => ['nullable', 'string', 'max:60'],
+        ];
     }
 }

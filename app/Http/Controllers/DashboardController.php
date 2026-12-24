@@ -81,7 +81,7 @@ class DashboardController extends Controller
                         ->where('facility_id', $facilityId)
                         ->where('branch_id', $branchId)
                         ->where('room_id', $currentRoom->id)
-                        ->where('status', 'triaged')
+                        ->awaitingDoctor()
                         ->count()
                     : null,
                 'href' => route('consultations.index'),

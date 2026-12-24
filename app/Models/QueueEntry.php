@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Concerns\BelongsToFacility;
 use Database\Factories\QueueEntryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,6 +20,7 @@ use Illuminate\Support\Carbon;
  * @property string $patient_id
  * @property string|null $room_id
  * @property string|null $from_room_id
+ * @property string|null $return_room_id
  * @property string $status
  * @property bool $emergency
  * @property Carbon $queued_at
@@ -31,6 +33,7 @@ use Illuminate\Support\Carbon;
     'patient_id',
     'room_id',
     'from_room_id',
+    'return_room_id',
     'status',
     'emergency',
     'queued_at',
@@ -53,6 +56,16 @@ class QueueEntry extends Model
             'queued_at' => 'datetime',
             'arrived_at' => 'datetime',
         ];
+    }
+
+    /** Patients the doctor has to act on: newly triaged, or back from the lab. */
+    public function scopeAwaitingDoctor(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query) => $query
+            ->where('status', 'triaged')
+            ->orWhere(fn (Builder $query) => $query
+                ->where('status', 'consulted')
+                ->whereHas('fromRoom', fn (Builder $query) => $query->whereIn('type', ['laboratory', 'billing']))));
     }
 
     /** @return BelongsTo<Visit, $this> */

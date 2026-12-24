@@ -3,13 +3,15 @@
 namespace App\Actions\Billing;
 
 use App\Actions\Audit\RecordAuditEvent;
-use App\Models\Charge;
+use App\Actions\Laboratory\RouteLabPatient;
 use App\Models\CashShift;
+use App\Models\Charge;
 use App\Models\ExchangeRate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -18,7 +20,10 @@ use RuntimeException;
 
 class TakePayment
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(
+        private RecordAuditEvent $recordAuditEvent,
+        private RouteLabPatient $routeLabPatient,
+    ) {}
 
     /**
      * @param  array{method: string, currency: string, amount: string, idempotency_key: string, reference?: string|null}  $data
@@ -234,6 +239,13 @@ class TakePayment
                     ->where('facility_id', $actor->facility_id)
                     ->whereIn('id', $chargeIds)
                     ->update(['status' => 'paid']);
+
+                // A cash patient waiting on lab tests goes back to the laboratory queue.
+                $visit = Visit::withoutGlobalScopes()
+                    ->where('facility_id', $actor->facility_id)
+                    ->whereKey($lockedInvoice->visit_id)
+                    ->firstOrFail();
+                $this->routeLabPatient->handle($visit);
             }
 
             $this->recordAuditEvent->handle(

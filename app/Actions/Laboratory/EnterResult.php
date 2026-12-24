@@ -16,7 +16,7 @@ class EnterResult
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
 
     /**
-     * @param  array{component_id: string, result_value: string, notes?: string|null}  $data
+     * @param  array{component_id: string, result_value: string, notes?: string|null, interpretation?: string|null, is_anomalous?: bool}  $data
      */
     public function handle(
         User $actor,
@@ -63,6 +63,8 @@ class EnterResult
             $resultData = [
                 'result_value' => $data['result_value'],
                 'notes' => $data['notes'] ?? null,
+                'interpretation' => $data['interpretation'] ?? null,
+                'is_anomalous' => $data['is_anomalous'] ?? false,
                 'entered_by' => $actor->id,
                 'entered_at' => now(),
             ];

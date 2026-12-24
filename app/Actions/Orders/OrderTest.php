@@ -48,7 +48,10 @@ class OrderTest
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
                 ->where('visit_id', $lockedVisit->id)
-                ->where('status', 'consulted')
+                // After a consultation, or while the patient is away at the lab.
+                ->where(fn ($query) => $query
+                    ->where('status', 'consulted')
+                    ->orWhereNotNull('return_room_id'))
                 ->lockForUpdate()
                 ->first();
 
