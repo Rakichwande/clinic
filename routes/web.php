@@ -105,6 +105,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('send-back', 'sendBack')->name('visits.send-back');
         Route::post('close', 'close')->name('visits.close');
         Route::post('dispense/{prescription}', 'dispense')->name('visits.dispense');
+        Route::post('outside/{prescription}', 'buyOutside')->name('visits.outside');
         Route::post('finalize', 'finalize')->name('visits.finalize');
     });
     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])

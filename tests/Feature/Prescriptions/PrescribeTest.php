@@ -295,7 +295,7 @@ it('requires prescription permission and hides products belonging to another fac
     $this->assertDatabaseCount('prescriptions', 0);
 });
 
-it('shows only medicines with positive unexpired stock to an authorized prescriber', function () {
+it('shows the prescriber what is in stock and never counts expired stock', function () {
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
     $queueEntry = consultedPrescriptionQueueEntry($facility, $branch);
@@ -328,7 +328,8 @@ it('shows only medicines with positive unexpired stock to an authorized prescrib
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->where('canPrescribe', true)
-            ->has('availableProducts', 1)
+            ->has('availableProducts', 2)
             ->where('availableProducts.0.id', $availableProduct->id)
-            ->where('availableProducts.0.available_quantity', '3.500'));
+            ->where('availableProducts.0.available_quantity', '3.5')
+            ->where('availableProducts.1.available_quantity', '0'));
 });

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Consultations\RecordConsultation;
+use App\Actions\Pharmacy\StockAvailability;
 use App\Actions\Visits\CreateChargeForVisit;
 use App\Http\Requests\StoreConsultationRequest;
 use App\Models\ClinicalEntry;
@@ -88,7 +89,7 @@ class ConsultationController extends Controller
         ]);
     }
 
-    public function show(Request $request, Visit $visit, CreateChargeForVisit $createCharge): Response
+    public function show(Request $request, Visit $visit, CreateChargeForVisit $createCharge, StockAvailability $stock): Response
     {
         $this->authorize('consultations.view', $visit);
 
@@ -187,8 +188,6 @@ class ConsultationController extends Controller
             $availableProducts = Product::query()
                 ->where('facility_id', $request->user()->facility_id)
                 ->where('is_active', true)
-                ->whereHas('batches', $eligibleBatches)
-                ->withSum(['batches as available_quantity' => $eligibleBatches], 'quantity_on_hand')
                 ->orderBy('name')
                 ->orderBy('id')
                 ->withMin(['batches as next_expiry' => $eligibleBatches], 'expiry_date')
@@ -200,7 +199,7 @@ class ConsultationController extends Controller
                     'dosage_form' => $product->dosage_form,
                     'strength' => $product->strength,
                     'unit' => $product->unit,
-                    'available_quantity' => (string) $product->available_quantity,
+                    'available_quantity' => (string) $stock->free($request->user()->facility_id, $product->id),
                     'next_expiry' => substr((string) $product->next_expiry, 0, 10),
                     'price' => $product->service_id === null ? null : $createCharge
                         ->currentPrice($request->user()->facility_id, $visit, $product->service_id)

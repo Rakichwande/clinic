@@ -56,7 +56,10 @@ class PrescriptionController extends Controller
 
     public function print(Request $request, Visit $visit, string $prescription): Response
     {
-        $this->authorize('prescriptions.create', $visit);
+        // The cashier and pharmacist hand this report to the patient too.
+        abort_unless($visit->facility_id === $request->user()->facility_id && ($request->user()->can('prescriptions.create', $visit)
+            || $request->user()->hasPermissionTo('billing.view')
+            || $request->user()->hasPermissionTo('pharmacy.view')), 403);
 
         $branchId = $request->session()->get('branch_id');
 

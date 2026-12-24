@@ -3,10 +3,12 @@
 namespace App\Actions\Billing;
 
 use App\Actions\Audit\RecordAuditEvent;
+use App\Actions\Pharmacy\StockAvailability;
 use App\Models\Charge;
 use App\Models\Facility;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Prescription;
 use App\Models\Service;
 use App\Models\User;
 use App\Models\Visit;
@@ -17,7 +19,7 @@ use RuntimeException;
 
 class CreateInvoice
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private StockAvailability $stock) {}
 
     /** @param  array<int, string>|null  $chargeIds  Only these lines; null bills everything. */
     public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null): Invoice
@@ -60,6 +62,22 @@ class CreateInvoice
                     'visit' => 'There are no unbilled charges for this visit.',
                 ]);
             }
+
+            // Billing a medicine holds its stock, so never bill more than is free.
+            Prescription::withoutGlobalScopes()
+                ->whereIn('id', $charges->where('charge_source_type', 'prescription')->pluck('charge_source_id'))
+                ->with('product:id,name')
+                ->get()
+                ->groupBy('product_id')
+                ->each(function ($lines) use ($actor): void {
+                    if ($lines->sum(fn (Prescription $line): float => (float) $line->quantity)
+                        > $this->stock->free($actor->facility_id, $lines->first()->product_id)) {
+                        throw ValidationException::withMessages([
+                            'charge_ids' => $lines->first()->product->name.' is out of stock. Untick it, or mark it to be bought outside.',
+                            'visit' => $lines->first()->product->name.' does not have enough free stock.',
+                        ]);
+                    }
+                });
 
             $serviceNames = Service::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
