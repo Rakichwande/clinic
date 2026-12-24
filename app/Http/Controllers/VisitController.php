@@ -7,6 +7,7 @@ use App\Actions\Visits\AddChargeToVisit;
 use App\Actions\Visits\StartVisit;
 use App\Http\Requests\StoreVisitRequest;
 use App\Models\Patient;
+use App\Models\QueueEntry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -48,14 +49,16 @@ class VisitController extends Controller
                 );
             }
 
-            $sendToQueue->handle($request->user(), $visit, $branchId, $request);
+            $sendToQueue->handle($request->user(), $visit, $branchId, $request, $data['triage_room_id'] ?? null);
         });
 
+        $entry = QueueEntry::query()->where('patient_id', $patient->id)->latest('queued_at')->latest('id')->first();
+
         Inertia::flash('toast', [
-            'type' => filled($data['service_id'] ?? null) ? 'success' : 'warning',
-            'message' => filled($data['service_id'] ?? null)
-                ? 'Visit started, consultation fee added, and patient sent to the queue.'
-                : 'Visit started and patient sent to the queue. Add the consultation fee before triage.',
+            'type' => 'success',
+            'message' => $entry?->status === 'awaiting_payment'
+                ? 'Visit started. Send the patient to the cashier; they join triage after paying.'
+                : 'Visit started and patient sent to triage.',
         ]);
 
         return to_route('queue.index');

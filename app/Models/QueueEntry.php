@@ -34,6 +34,7 @@ use Illuminate\Support\Carbon;
     'room_id',
     'from_room_id',
     'return_room_id',
+    'destination_room_id',
     'status',
     'emergency',
     'queued_at',
@@ -90,6 +91,12 @@ class QueueEntry extends Model
     public function room(): BelongsTo
     {
         return $this->belongsTo(Room::class);
+    }
+
+    /** @return BelongsTo<Room, $this> */
+    public function destinationRoom(): BelongsTo
+    {
+        return $this->belongsTo(Room::class, 'destination_room_id');
     }
 
     /** @return BelongsTo<Room, $this> */

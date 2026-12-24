@@ -17,6 +17,7 @@ class RoomSeeder extends Seeder
                 foreach ([
                     ['name' => 'Reception', 'type' => 'reception'],
                     ['name' => 'Triage', 'type' => 'triage'],
+                    ['name' => 'Triage Room 2', 'type' => 'triage'],
                     ['name' => 'Consultation Room 1', 'type' => 'consultation'],
                     ['name' => 'Consultation Room 2', 'type' => 'consultation'],
                     ['name' => 'Laboratory', 'type' => 'laboratory'],

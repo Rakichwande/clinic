@@ -18,12 +18,14 @@ export default function PatientsIndex({
     payers,
     cashPayerId,
     consultationServices,
+    triageRooms,
 }: {
     patients: Patient[];
     search: string;
     payers: Array<Option & { type: string }>;
     cashPayerId: string | null;
     consultationServices: Option[];
+    triageRooms: Option[];
 }) {
     const { auth } = usePage().props;
     const [registering, setRegistering] = useState(false);
@@ -88,6 +90,7 @@ export default function PatientsIndex({
                 payers={payers}
                 cashPayerId={cashPayerId}
                 consultationServices={consultationServices}
+                triageRooms={triageRooms}
             />
 
             {auth.canRegisterPatients && registering && (

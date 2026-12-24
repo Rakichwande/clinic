@@ -13,6 +13,7 @@ export type LatestVitals = {
     bmi: number | null;
     pain_score: VitalValue;
     notes: string | null;
+    abnormal_flags: string[];
 };
 
 export type TriageQueueEntry = {
@@ -37,6 +38,12 @@ export type TriageQueueEntry = {
         id: string;
         payer: string | null;
         note: string | null;
+        procedures: Array<{
+            id: string;
+            name: string;
+            quantity: number;
+            notes: string | null;
+        }>;
     };
     latest_vitals: LatestVitals | null;
 };

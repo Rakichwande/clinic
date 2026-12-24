@@ -1,5 +1,13 @@
 import type { LatestVitals } from '@/components/triage/types';
 
+const flagKeys: Record<string, string[]> = {
+    Temperature: ['temperature_c'],
+    Pulse: ['pulse_rate'],
+    'Respiratory rate': ['respiratory_rate'],
+    'Blood pressure': ['systolic_bp', 'diastolic_bp'],
+    'Oxygen saturation': ['oxygen_saturation'],
+};
+
 export function LatestVitalsPanel({ vitals }: { vitals: LatestVitals | null }) {
     if (!vitals) {
         return (
@@ -54,14 +62,29 @@ export function LatestVitalsPanel({ vitals }: { vitals: LatestVitals | null }) {
                 Latest record: {new Date(vitals.recorded_at).toLocaleString()}
             </p>
             <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {measurements.map(([label, value]) => (
-                    <div key={label} className="grid gap-1">
-                        <dt className="text-xs text-muted-foreground">
-                            {label}
-                        </dt>
-                        <dd className="text-sm font-medium">{value}</dd>
-                    </div>
-                ))}
+                {measurements.map(([label, value]) => {
+                    const flagged = (flagKeys[label] ?? []).some((key) =>
+                        vitals.abnormal_flags.includes(key),
+                    );
+
+                    return (
+                        <div key={label} className="grid gap-1">
+                            <dt className="text-xs text-muted-foreground">
+                                {label}
+                            </dt>
+                            <dd
+                                className={
+                                    flagged
+                                        ? 'text-sm font-semibold text-destructive'
+                                        : 'text-sm font-medium'
+                                }
+                            >
+                                {value}
+                                {flagged && ' (abnormal)'}
+                            </dd>
+                        </div>
+                    );
+                })}
             </dl>
             {vitals.notes && (
                 <p className="text-sm">

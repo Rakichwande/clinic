@@ -6,7 +6,7 @@ use App\Models\Patient;
 use App\Models\Payer;
 use App\Models\User;
 use App\Models\Visit;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 
 it('casts visit attributes and exposes patient branch and payer relationships', function () {
     $facility = Facility::factory()->create();
@@ -29,7 +29,7 @@ it('casts visit attributes and exposes patient branch and payer relationships', 
     $user->forceFill(['facility_id' => $facility->id]);
     $this->actingAs($user);
 
-    expect($visit->started_at)->toBeInstanceOf(Carbon::class)
+    expect($visit->started_at)->toBeInstanceOf(CarbonInterface::class)
         ->and($visit->emergency)->toBeTrue()
         ->and($visit->patient->is($patient))->toBeTrue()
         ->and($visit->branch->is($branch))->toBeTrue()

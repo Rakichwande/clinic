@@ -39,6 +39,7 @@ function consultedOrderQueueEntry(Facility $facility, Branch $branch, string $st
 
     return QueueEntry::factory()->create([
         'facility_id' => $facility->id,
+        'room_id' => testRoom($branch, 'consultation')->id,
         'branch_id' => $branch->id,
         'visit_id' => $visit->id,
         'patient_id' => $patient->id,
@@ -64,7 +65,7 @@ it('creates a laboratory order, its pending charge, and audit events together', 
     $user = orderFlowUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.orders.store', $visit), [
             'service_id' => $service->id,
             'clinical_notes' => 'Fever for two days.',
@@ -119,7 +120,7 @@ it('rolls back the order and charge when no current service price exists', funct
     $user = orderFlowUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.orders.store', $visit), [
             'service_id' => $service->id,
         ])
@@ -148,7 +149,7 @@ it('requires an open visit that has completed consultation before ordering tests
     $user = orderFlowUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.orders.store', $visit), [
             'service_id' => $service->id,
         ])
@@ -166,7 +167,7 @@ it('requires an open visit that has completed consultation before ordering tests
     ]);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.orders.store', $visit), [
             'service_id' => $service->id,
         ])
@@ -189,7 +190,7 @@ it('forbids users without order permission and rejects services outside the faci
     ]);
 
     $this->actingAs(orderFlowUser($facility, ['consultations.view']))
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.orders.store', $visit), [
             'service_id' => $service->id,
         ])
@@ -213,7 +214,7 @@ it('forbids users without order permission and rejects services outside the faci
 
     foreach ([$consultationService, $otherService, $inactiveService] as $invalidService) {
         $this->actingAs($user)
-            ->withSession(['branch_id' => $branch->id])
+            ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
             ->from(route('visits.consultations.show', $visit))
             ->post(route('visits.orders.store', $visit), [
                 'service_id' => $invalidService->id,
@@ -239,7 +240,7 @@ it('shows laboratory services for an authorized doctor after consultation', func
     $user = orderFlowUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('visits.consultations.show', $visit))
         ->assertOk()
         ->assertInertia(fn ($page) => $page

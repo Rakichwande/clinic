@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -48,8 +49,12 @@ test('email is stored in lowercase so the user can still log in', function () {
 
     $this->post(route('logout'));
 
+    $branch = Branch::factory()->create(['facility_id' => $user->facility_id]);
+
     $this->post(route('login.store'), [
-        'email' => 'Test@Example.com',
+        'facility_code' => $user->facility->code,
+        'branch_code' => $branch->code,
+        'username' => $user->username,
         'password' => 'password',
     ]);
 

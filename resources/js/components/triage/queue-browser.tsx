@@ -81,6 +81,11 @@ export function QueueBrowser({
                                     <span className="text-xs text-muted-foreground tabular-nums">
                                         {entry.patient.patient_number}
                                     </span>
+                                    {entry.from_room && (
+                                        <span className="text-xs text-muted-foreground">
+                                            From {entry.from_room}
+                                        </span>
+                                    )}
                                     {entry.emergency && (
                                         <span className="text-xs font-semibold text-destructive">
                                             Emergency

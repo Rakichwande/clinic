@@ -38,13 +38,14 @@ function triageQueueEntry(Facility $facility, Branch $branch, array $patientAttr
 
     return QueueEntry::factory()->create([
         'facility_id' => $facility->id,
+        'room_id' => testRoom($branch, 'triage')->id,
         'branch_id' => $branch->id,
         'patient_id' => $patient->id,
         'visit_id' => $visit->id,
     ]);
 }
 
-it('shows only waiting patients from the selected branch and facility', function () {
+it('shows only waiting and triaged patients from the selected branch and facility', function () {
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
     $otherBranch = Branch::factory()->create(['facility_id' => $facility->id]);
@@ -59,13 +60,13 @@ it('shows only waiting patients from the selected branch and facility', function
     $user = triageTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->get(route('triage.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
             ->component('triage/index')
-            ->has('queueEntries.data', 1)
-            ->where('queueEntries.data.0.id', $queueEntry->id)
+            ->has('queueEntries.data', 2)
+            ->where('queueEntries.data', fn ($entries) => collect($entries)->pluck('id')->contains($queueEntry->id))
             ->where('canRecordVitals', true));
 });
 
@@ -84,12 +85,12 @@ it('records vitals, flags configured abnormal values, and removes the patient fr
 
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
-    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 3]);
+    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 3, 'date_of_birth' => null]);
     $user = triageTestUser($facility);
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->post(route('visits.vitals.store', $visit), [
             'temperature_c' => 39.2,
             'pulse_rate' => 110,
@@ -130,12 +131,12 @@ it('does not apply a configured range without clinician approval details', funct
 
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
-    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 3]);
+    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 3, 'date_of_birth' => null]);
     $user = triageTestUser($facility);
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->post(route('visits.vitals.store', $visit), ['temperature_c' => 39.2])
         ->assertRedirectToRoute('triage.index');
 
@@ -159,12 +160,12 @@ it('does not flag a measurement outside its clinician-approved age band', functi
 
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
-    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 8]);
+    $queueEntry = triageQueueEntry($facility, $branch, ['age_years' => 8, 'date_of_birth' => null]);
     $user = triageTestUser($facility);
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->post(route('visits.vitals.store', $visit), ['temperature_c' => 39.2])
         ->assertRedirectToRoute('triage.index');
 
@@ -181,7 +182,7 @@ it('requires at least one vital measurement and leaves the queue unchanged on va
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->from(route('triage.index'))
         ->post(route('visits.vitals.store', $visit), ['notes' => 'No measurements'])
         ->assertRedirect(route('triage.index'))
@@ -204,7 +205,7 @@ it('rejects oxygen saturation above one hundred percent', function () {
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->from(route('triage.index'))
         ->post(route('visits.vitals.store', $visit), ['oxygen_saturation' => 101])
         ->assertRedirect(route('triage.index'))
@@ -227,7 +228,7 @@ it('forbids recording vitals without the triage record permission', function () 
     $visit = Visit::withoutGlobalScopes()->findOrFail($queueEntry->visit_id);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'triage')->id])
         ->post(route('visits.vitals.store', $visit), ['temperature_c' => 37.0])
         ->assertForbidden();
 

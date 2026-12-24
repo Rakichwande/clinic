@@ -41,6 +41,7 @@ function triagedConsultationQueueEntry(Facility $facility, Branch $branch, ?Pati
 
     return QueueEntry::factory()->create([
         'facility_id' => $facility->id,
+        'room_id' => testRoom($branch, 'consultation')->id,
         'branch_id' => $branch->id,
         'visit_id' => $visit->id,
         'patient_id' => $patient->id,
@@ -63,7 +64,7 @@ it('lists only triaged patients from the selected branch and facility', function
     $user = consultationTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('consultations.index'))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -105,7 +106,8 @@ it('shows current vitals and previous visit notes and diagnoses', function () {
         'diagnosis' => 'Previous diagnosis',
         'type' => 'confirmed',
     ]);
-    Vital::factory()->create([
+    Vital::withoutGlobalScopes()->create([
+        'recorded_at' => now(),
         'facility_id' => $facility->id,
         'branch_id' => $branch->id,
         'visit_id' => $currentVisit->id,
@@ -114,7 +116,7 @@ it('shows current vitals and previous visit notes and diagnoses', function () {
     ]);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('visits.consultations.show', $currentVisit))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -138,7 +140,7 @@ it('records consultation notes and multiple diagnoses in one transaction', funct
     ]);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.consultations.store', $visit), [
             'chief_complaint' => 'Fever for two days',
             'history' => 'Symptoms began two days ago.',
@@ -183,7 +185,7 @@ it('records consultation notes and multiple diagnoses in one transaction', funct
     $this->assertDatabaseCount('diagnoses', 2);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('visits.consultations.show', $visit))
         ->assertOk()
         ->assertInertia(fn ($page) => $page
@@ -199,7 +201,7 @@ it('requires a chief complaint and leaves the triage queue unchanged on validati
     $user = consultationTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->from(route('visits.consultations.show', $visit))
         ->post(route('visits.consultations.store', $visit), [
             'chief_complaint' => '',
@@ -225,7 +227,7 @@ it('forbids users without consultation permissions and hides another facility vi
     $user = consultationTestUser($facility, []);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('consultations.index'))
         ->assertForbidden();
 

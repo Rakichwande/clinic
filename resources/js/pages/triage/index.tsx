@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
 import { PatientBanner } from '@/components/triage/patient-banner';
+import { ProcedureForm } from '@/components/triage/procedure-form';
 import { QueueBrowser } from '@/components/triage/queue-browser';
 import { VitalsForm } from '@/components/triage/vitals-form';
 import type { PaginatedQueue } from '@/components/triage/types';
@@ -17,12 +18,14 @@ export default function TriageIndex({
     queueEntries,
     isSignedInToTriageRoom,
     consultationRooms,
+    procedureServices,
     canRecordVitals,
     canViewConsultations,
 }: {
     queueEntries: PaginatedQueue;
     isSignedInToTriageRoom: boolean;
     consultationRooms: Array<{ id: string; name: string }>;
+    procedureServices: Array<{ id: string; name: string }>;
     canRecordVitals: boolean;
     canViewConsultations: boolean;
 }) {
@@ -90,6 +93,15 @@ export default function TriageIndex({
                                             You can view this patient but do not
                                             have permission to record vitals.
                                         </p>
+                                    )}
+                                    {canRecordVitals && (
+                                        <ProcedureForm
+                                            visitId={selectedEntry.visit.id}
+                                            services={procedureServices}
+                                            procedures={
+                                                selectedEntry.visit.procedures
+                                            }
+                                        />
                                     )}
                                     {canRecordVitals &&
                                         selectedEntry.status === 'triaged' && (

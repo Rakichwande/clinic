@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\User;
 use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Event;
@@ -21,7 +22,8 @@ test('email verification screen can be rendered', function () {
 test('unverified users can access the dashboard', function () {
     $user = User::factory()->unverified()->create(['email' => null]);
 
-    $response = $this->actingAs($user)->get(route('dashboard'));
+    $branch = Branch::factory()->create(['facility_id' => $user->facility_id]);
+    $response = $this->actingAs($user)->withSession(['branch_id' => $branch->id])->get(route('dashboard'));
 
     $response->assertOk();
 });

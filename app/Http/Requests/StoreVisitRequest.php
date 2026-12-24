@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Payer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class StoreVisitRequest extends FormRequest
 {
@@ -30,6 +32,15 @@ class StoreVisitRequest extends FormRequest
                     ->where('is_active', true),
             ],
             'emergency' => ['required', 'boolean'],
+            'triage_room_id' => [
+                'nullable',
+                'uuid',
+                Rule::exists('rooms', 'id')
+                    ->where('facility_id', $facilityId)
+                    ->where('branch_id', (string) $this->session()->get('branch_id'))
+                    ->where('type', 'triage')
+                    ->where('is_active', true),
+            ],
             'service_id' => [
                 'nullable',
                 'uuid',
@@ -38,6 +49,26 @@ class StoreVisitRequest extends FormRequest
                     ->where('is_active', true)
                     ->where('category', 'consultation'),
             ],
+        ];
+    }
+
+    /** @return array<int, callable(Validator): void> */
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if ($validator->errors()->isNotEmpty() || $this->boolean('emergency') || $this->filled('service_id')) {
+                    return;
+                }
+
+                $insured = $this->filled('payer_id') && Payer::query()
+                    ->whereKey($this->input('payer_id'))
+                    ->value('type') === 'sponsor';
+
+                if (! $insured) {
+                    $validator->errors()->add('service_id', 'Choose the consultation fee: cash patients pay it before triage.');
+                }
+            },
         ];
     }
 }

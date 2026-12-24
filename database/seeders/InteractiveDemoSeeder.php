@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Actions\Billing\CreateInvoice;
+use App\Actions\Billing\TakePayment;
 use App\Actions\Consultations\RecordConsultation;
 use App\Actions\Laboratory\AddLabTests;
 use App\Actions\Laboratory\SendToLab;
@@ -16,6 +18,7 @@ use App\Models\Branch;
 use App\Models\Consultation;
 use App\Models\Diagnosis;
 use App\Models\Facility;
+use App\Models\Invoice;
 use App\Models\Patient;
 use App\Models\Payer;
 use App\Models\Price;
@@ -31,6 +34,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class InteractiveDemoSeeder extends Seeder
@@ -47,6 +51,8 @@ class InteractiveDemoSeeder extends Seeder
         private RecordConsultation $recordConsultation,
         private SendToLab $sendToLab,
         private AddLabTests $addLabTests,
+        private CreateInvoice $createInvoice,
+        private TakePayment $takePayment,
     ) {}
 
     public function run(): void
@@ -55,6 +61,7 @@ class InteractiveDemoSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->call(PhaseOneDemoSeeder::class);
+            $this->call(RoomSeeder::class);
 
             $facility = Facility::query()
                 ->where('code', 'DEMO-SS-01')
@@ -136,6 +143,7 @@ class InteractiveDemoSeeder extends Seeder
     {
         $cashPayer = $this->seedPayer($facility, 'DEMO-CASH', 'Walk-in cash', 'cash');
         $sponsorPayer = $this->seedPayer($facility, 'DEMO-SPONSOR', 'Community Health Programme', 'sponsor');
+        $insurerPayer = $this->seedPayer($facility, 'DEMO-INSURER', 'Demo Health Insurance', 'sponsor');
         $consultationService = $this->seedService(
             $facility,
             'DEMO-CONSULT',
@@ -167,6 +175,10 @@ class InteractiveDemoSeeder extends Seeder
                 'is_active' => true,
             ],
         );
+
+        $this->seedPrice($facility, $consultationService, $insurerPayer, '18000.00');
+        $this->seedPrice($facility, $laboratoryService, $insurerPayer, '10000.00');
+        $this->seedProcedures($facility, [$sponsorPayer, $insurerPayer]);
 
         $laboratoryService->update(['specimen' => 'Blood']);
         $this->seedLabCatalogue($facility, $sponsorPayer);
@@ -225,6 +237,7 @@ class InteractiveDemoSeeder extends Seeder
         $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
         $this->seedLabWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
         $this->seedPharmacyStock($facility, $actor, $request);
+        $this->seedNewPatients($branch, $actor);
     }
 
     /**
@@ -542,6 +555,7 @@ class InteractiveDemoSeeder extends Seeder
 
     private function walkThrough(Branch $branch, Visit $visit, User $nurse, User $doctor, string $stage, string $number): void
     {
+        $this->payConsultation($branch, $visit);
         $triage = $this->demoRequest($this->room($branch, 'Triage'));
         [$temperature, $pulse, $respiratory, $systolic, $diastolic, $saturation, $weight, $height, $pain, $note] = self::TRIAGE[$number];
 
@@ -571,6 +585,64 @@ class InteractiveDemoSeeder extends Seeder
                 'history' => 'Made-up demo history.',
                 'diagnoses' => [['diagnosis' => 'Suspected malaria (demo)', 'type' => 'provisional']],
             ], $this->demoRequest($room));
+        }
+    }
+
+    /** Settles a cash patient's consultation fee so they are released to triage. */
+    private function payConsultation(Branch $branch, Visit $visit): void
+    {
+        $waiting = QueueEntry::withoutGlobalScopes()
+            ->where('visit_id', $visit->id)
+            ->where('status', 'awaiting_payment')
+            ->exists();
+
+        if (! $waiting) {
+            return;
+        }
+
+        $cashier = User::query()
+            ->where('facility_id', $branch->facility_id)
+            ->where('username', 'demo.cashier')
+            ->firstOrFail();
+        $this->createInvoice->handle($cashier, $visit, 'SSP', $this->demoRequest());
+        $invoice = Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->latest('issued_at')->firstOrFail();
+
+        // Mobile money, so the demo does not depend on an open cash shift.
+        $this->takePayment->handle($cashier, $invoice, [
+            'method' => 'mobile_money',
+            'currency' => 'SSP',
+            'amount' => (string) $invoice->total_amount,
+            'reference' => 'DEMO-'.$invoice->invoice_number,
+            'idempotency_key' => (string) Str::uuid(),
+        ], $this->demoRequest());
+    }
+
+    /** @param  list<Payer>  $insurers */
+    private function seedProcedures(Facility $facility, array $insurers): void
+    {
+        foreach ([
+            ['DEMO-PROC-DRESS', 'Wound dressing', '3000.00'],
+            ['DEMO-PROC-INJ', 'Injection', '2000.00'],
+            ['DEMO-PROC-NEB', 'Nebulisation', '6000.00'],
+        ] as [$code, $name, $amount]) {
+            $service = $this->seedService($facility, $code, $name, 'procedure');
+
+            foreach ([null, ...$insurers] as $payer) {
+                $this->seedPrice($facility, $service, $payer, $amount);
+            }
+        }
+    }
+
+    /** Registered patients with no visit yet, ready for the receptionist to check in. */
+    private function seedNewPatients(Branch $branch, User $admin): void
+    {
+        foreach ([
+            ['DEMO-0020', 'Aluel', 'Martha Abuk', 'female', 29, 'Munuki'],
+            ['DEMO-0021', 'Gatwech', 'Daniel Riek', 'male', 45, 'Kator'],
+            ['DEMO-0022', 'Poni', 'Esther Kiden', 'female', 8, 'Gudele'],
+            ['DEMO-0023', 'Modi', 'Samuel Wani', 'male', 66, 'Juba Town'],
+        ] as [$number, $surname, $otherNames, $sex, $age, $town]) {
+            $this->seedDemoPatient($branch, $admin, $number, $surname, $otherNames, $sex, $age, $town);
         }
     }
 

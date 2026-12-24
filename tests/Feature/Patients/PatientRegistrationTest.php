@@ -78,18 +78,22 @@ it('warns when registration matches an existing national identifier or name and 
             'name' => 'Different Name',
             'national_id' => 'SS-456',
             'phone' => '0922222222',
+            'sex' => 'male',
+            'age_years' => 30,
         ])
         ->assertRedirect()
-        ->assertSessionHas('toast.type', 'warning');
+        ->assertSessionHas('inertia.flash_data.toast.type', 'warning');
 
     $this->actingAs($user)
         ->withSession(['branch_id' => $branch->id])
         ->post(route('patients.store'), [
             'name' => 'Existing Patient',
             'phone' => '0921111111',
+            'sex' => 'male',
+            'age_years' => 30,
         ])
         ->assertRedirect()
-        ->assertSessionHas('toast.type', 'warning');
+        ->assertSessionHas('inertia.flash_data.toast.type', 'warning');
 
     expect(Patient::withoutGlobalScopes()
         ->where('facility_id', $facility->id)
@@ -106,6 +110,8 @@ it('rejects a branch belonging to another facility', function () {
         ->withSession(['branch_id' => $otherBranch->id])
         ->post(route('patients.store'), [
             'name' => 'Cross Facility Patient',
+            'sex' => 'male',
+            'age_years' => 30,
         ])
         ->assertNotFound();
 

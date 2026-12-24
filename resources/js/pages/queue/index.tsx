@@ -28,6 +28,9 @@ type QueueEntry = {
     id: string;
     emergency: boolean;
     queued_at: string;
+    status: string;
+    room: string | null;
+    destination_room: string | null;
     patient: {
         id: string;
         patient_number: string;
@@ -185,6 +188,16 @@ export default function QueueIndex({
                                 </span>
                                 <span className="text-muted-foreground">
                                     {entry.visit.payer ?? 'No payer'}
+                                </span>
+                                <span
+                                    className={cn(
+                                        entry.status === 'awaiting_payment' &&
+                                            'font-medium text-warning',
+                                    )}
+                                >
+                                    {entry.status === 'awaiting_payment'
+                                        ? `Pay first, then ${entry.destination_room}`
+                                        : `In ${entry.room}`}
                                 </span>
                             </div>
                             <FeeStatus
