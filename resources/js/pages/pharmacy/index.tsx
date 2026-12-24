@@ -1,3 +1,5 @@
+import { HandOverPanel } from '@/components/handover-panel';
+import type { HandOverPatient } from '@/components/handover-panel';
 import { RoomNotice } from '@/components/room-notice';
 import { Head, Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
@@ -172,7 +174,11 @@ export default function PharmacyIndex({
     expiredBatches,
     expiringBatches,
     isSignedInToPharmacyRoom,
+    patients,
+    canDispense,
 }: {
+    patients: HandOverPatient[];
+    canDispense: boolean;
     isSignedInToPharmacyRoom: boolean;
     products: Paginated<ProductStock>;
     stats: PharmacyStats;
@@ -196,6 +202,13 @@ export default function PharmacyIndex({
                 </div>
 
                 {!isSignedInToPharmacyRoom && <RoomNotice type="pharmacy" />}
+                {isSignedInToPharmacyRoom && (
+                    <HandOverPanel
+                        patients={patients}
+                        place="pharmacy"
+                        canDispense={canDispense}
+                    />
+                )}
 
                 <section
                     aria-label="Inventory summary"

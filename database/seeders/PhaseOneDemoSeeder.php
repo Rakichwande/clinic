@@ -57,6 +57,7 @@ class PhaseOneDemoSeeder extends Seeder
                     'billing.shift.open',
                     'billing.shift.close',
                     'pharmacy.view',
+                    'pharmacy.dispense',
                 ],
                 'Viewer' => ['users.view'],
                 'Creator' => ['users.view', 'users.create'],
@@ -67,6 +68,7 @@ class PhaseOneDemoSeeder extends Seeder
                 'Triage Nurse' => ['triage.view', 'triage.record', 'queue.view'],
                 'Doctor' => ['consultations.view', 'consultations.record', 'orders.create', 'prescriptions.create', 'queue.view'],
                 'Lab Technician' => ['laboratory.view', 'laboratory.collect', 'laboratory.results.enter', 'laboratory.results.approve', 'orders.create', 'queue.view'],
+                'Pharmacist' => ['pharmacy.view', 'pharmacy.dispense', 'queue.view'],
                 'Cashier' => ['billing.view', 'billing.create_invoice', 'billing.take_payment', 'billing.void_item', 'billing.shift.open', 'billing.shift.close', 'queue.view'],
             ] as $name => $permissions) {
                 $roles[$name] = Role::withoutGlobalScope('facility')->updateOrCreate(
@@ -82,6 +84,7 @@ class PhaseOneDemoSeeder extends Seeder
                 ['username' => 'demo.doctor', 'name' => 'Demo Doctor', 'role' => 'Doctor', 'active' => true],
                 ['username' => 'demo.lab', 'name' => 'Demo Lab Technician', 'role' => 'Lab Technician', 'active' => true],
                 ['username' => 'demo.cashier', 'name' => 'Demo Cashier', 'role' => 'Cashier', 'active' => true],
+                ['username' => 'demo.pharmacist', 'name' => 'Demo Pharmacist', 'role' => 'Pharmacist', 'active' => true],
                 ['username' => 'demo.viewer', 'name' => 'Demo Viewer', 'role' => 'Viewer', 'active' => true],
                 ['username' => 'demo.creator', 'name' => 'Demo Creator', 'role' => 'Creator', 'active' => true],
                 ['username' => 'demo.editor', 'name' => 'Demo Editor', 'role' => 'Editor', 'active' => true],
@@ -142,6 +145,7 @@ class PhaseOneDemoSeeder extends Seeder
                         'billing.shift.open',
                         'billing.shift.close',
                         'pharmacy.view',
+                        'pharmacy.dispense',
                     ],
                 ],
             );

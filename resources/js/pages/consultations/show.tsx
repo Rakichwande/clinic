@@ -1,3 +1,4 @@
+import HandOverController from '@/actions/App/Http/Controllers/HandOverController';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
@@ -233,6 +234,7 @@ export default function ConsultationShow({
     canOrderTests,
     laboratoryServices,
     canSendToLab,
+    handover,
     canPrescribe,
     availableProducts,
     prescriptions,
@@ -248,6 +250,7 @@ export default function ConsultationShow({
     canOrderTests: boolean;
     laboratoryServices: LaboratoryService[];
     canSendToLab: boolean;
+    handover: { canSend: boolean; note: string | null };
     canPrescribe: boolean;
     availableProducts: AvailableProduct[];
     prescriptions: VisitPrescription[];
@@ -286,6 +289,12 @@ export default function ConsultationShow({
         typeof orderForm.errors.visit === 'string'
             ? orderForm.errors.visit
             : undefined;
+
+    const [handoverError, setHandoverError] = useState<string>();
+
+    function handOver(url: string) {
+        router.post(url, {}, { onError: (errors) => setHandoverError(errors.visit) });
+    }
 
     function sendToLab() {
         router.post(OrderController.sendToLab.url(visit.id));
@@ -374,6 +383,39 @@ export default function ConsultationShow({
                                 Back to consultation queue
                             </Link>
                         </Button>
+                        {handover.note && (
+                            <p className="text-sm text-warning">
+                                Sent back: {handover.note}
+                            </p>
+                        )}
+                        {handover.canSend && (
+                            <>
+                                <Button
+                                    onClick={() =>
+                                        handOver(
+                                            HandOverController.toBilling.url(
+                                                visit.id,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    Send to billing
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        handOver(
+                                            HandOverController.close.url(
+                                                visit.id,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    Finish visit
+                                </Button>
+                                <InputError message={handoverError} />
+                            </>
+                        )}
                         {canSendToLab && (
                             <Button variant="outline" onClick={sendToLab}>
                                 Send to lab

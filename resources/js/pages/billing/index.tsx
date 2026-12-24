@@ -1,3 +1,5 @@
+import { HandOverPanel } from '@/components/handover-panel';
+import type { HandOverPatient } from '@/components/handover-panel';
 import { VoidButton } from '@/components/void-button';
 import { RoomNotice } from '@/components/room-notice';
 import { Form, Head, Link } from '@inertiajs/react';
@@ -168,7 +170,9 @@ export default function BillingIndex({
     canCloseCashShift,
     isSignedInToBillingRoom,
     canVoid,
+    patients,
 }: {
+    patients: HandOverPatient[];
     canVoid: boolean;
     isSignedInToBillingRoom: boolean;
     branchName: string;
@@ -195,6 +199,9 @@ export default function BillingIndex({
                 </header>
 
                 {!isSignedInToBillingRoom && <RoomNotice type="billing" />}
+                {isSignedInToBillingRoom && (
+                    <HandOverPanel patients={patients} place="billing" />
+                )}
 
                 <section className="grid gap-4">
                     <div>
@@ -549,6 +556,19 @@ export default function BillingIndex({
                                                                     className="flex flex-wrap justify-between gap-2 text-sm"
                                                                 >
                                                                     <span>
+                                                                        {canCreateInvoices && (
+                                                                            <input
+                                                                                type="checkbox"
+                                                                                name="charge_ids[]"
+                                                                                value={
+                                                                                    charge.id
+                                                                                }
+                                                                                form={`invoice-${visit.id}-${group.currency}`}
+                                                                                defaultChecked
+                                                                                aria-label={`Include ${charge.service}`}
+                                                                                className="mr-2"
+                                                                            />
+                                                                        )}
                                                                         {
                                                                             charge.service
                                                                         }{' '}
@@ -582,6 +602,7 @@ export default function BillingIndex({
                                                         {...BillingController.createInvoice.form(
                                                             visit.id,
                                                         )}
+                                                        id={`invoice-${visit.id}-${group.currency}`}
                                                         className="grid justify-items-start gap-2 border-t pt-3"
                                                     >
                                                         {({
@@ -589,6 +610,16 @@ export default function BillingIndex({
                                                             processing,
                                                         }) => (
                                                             <>
+                                                                <input
+                                                                    type="hidden"
+                                                                    name="selecting"
+                                                                    value="1"
+                                                                />
+                                                                <InputError
+                                                                    message={
+                                                                        errors.charge_ids
+                                                                    }
+                                                                />
                                                                 <input
                                                                     type="hidden"
                                                                     name="currency"
