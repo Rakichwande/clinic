@@ -1,4 +1,4 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { ActionsMenu } from '@/components/consultation/actions-menu';
@@ -66,6 +66,8 @@ type ApprovedLaboratoryResult = {
     value: string;
     unit: string | null;
     reference_range: string | null;
+    interpretation: string | null;
+    is_anomalous: boolean;
     notes: string | null;
     approved_by: string;
     approved_at: string;
@@ -227,6 +229,7 @@ export default function ConsultationShow({
     canRecordConsultation,
     canOrderTests,
     laboratoryServices,
+    canSendToLab,
     canPrescribe,
     availableProducts,
     prescriptions,
@@ -241,6 +244,7 @@ export default function ConsultationShow({
     canRecordConsultation: boolean;
     canOrderTests: boolean;
     laboratoryServices: LaboratoryService[];
+    canSendToLab: boolean;
     canPrescribe: boolean;
     availableProducts: AvailableProduct[];
     prescriptions: VisitPrescription[];
@@ -274,6 +278,10 @@ export default function ConsultationShow({
         typeof orderForm.errors.visit === 'string'
             ? orderForm.errors.visit
             : undefined;
+
+    function sendToLab() {
+        router.post(OrderController.sendToLab.url(visit.id));
+    }
 
     function submitTestOrder(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
@@ -332,7 +340,13 @@ export default function ConsultationShow({
                                 Back to consultation queue
                             </Link>
                         </Button>
+                        {canSendToLab && (
+                            <Button variant="outline" onClick={sendToLab}>
+                                Send to lab
+                            </Button>
+                        )}
                         <ActionsMenu
+                            onSendToLab={canSendToLab ? sendToLab : undefined}
                             visitId={visit.id}
                             canOrderTests={canOrderTests}
                             canPrescribe={canPrescribe}
@@ -881,7 +895,21 @@ export default function ConsultationShow({
                                                     : ''}
                                             </p>
                                         </div>
-                                        <Badge>Approved</Badge>
+                                        <div className="flex gap-2">
+                                            {result.interpretation && (
+                                                <Badge
+                                                    variant={
+                                                        result.is_anomalous
+                                                            ? 'destructive'
+                                                            : 'secondary'
+                                                    }
+                                                    className="capitalize"
+                                                >
+                                                    {result.interpretation}
+                                                </Badge>
+                                            )}
+                                            <Badge>Approved</Badge>
+                                        </div>
                                     </div>
                                     <p className="whitespace-pre-wrap">
                                         {result.value}

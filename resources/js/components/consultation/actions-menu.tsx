@@ -13,10 +13,12 @@ export function ActionsMenu({
     visitId,
     canOrderTests,
     canPrescribe,
+    onSendToLab,
 }: {
     visitId: string;
     canOrderTests: boolean;
     canPrescribe: boolean;
+    onSendToLab?: () => void;
 }) {
     const jumpTo = (id: string) =>
         document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
@@ -34,6 +36,11 @@ export function ActionsMenu({
                         Visit summary
                     </Link>
                 </DropdownMenuItem>
+                {onSendToLab && (
+                    <DropdownMenuItem onSelect={onSendToLab}>
+                        Send to lab
+                    </DropdownMenuItem>
+                )}
                 <DropdownMenuItem
                     disabled={!canOrderTests}
                     onSelect={() => jumpTo('lab-request')}

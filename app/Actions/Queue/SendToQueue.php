@@ -51,7 +51,9 @@ class SendToQueue
             if (QueueEntry::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('patient_id', $lockedVisit->patient_id)
-                ->whereIn('status', ['waiting', 'triaged'])
+                ->where(fn ($query) => $query
+                    ->whereIn('status', ['waiting', 'triaged'])
+                    ->orWhereNotNull('return_room_id'))
                 ->exists()) {
                 throw ValidationException::withMessages([
                     'visit' => 'This patient is already in the queue.',

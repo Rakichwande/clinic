@@ -18,6 +18,7 @@ use App\Models\ExchangeRate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Payment;
+use App\Models\QueueEntry;
 use App\Models\Visit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -86,6 +87,12 @@ class BillingController extends Controller
                 'id' => $visit->id,
                 'started_at' => $visit->started_at->toIso8601String(),
                 'emergency' => $visit->emergency,
+                'waiting_for_lab' => QueueEntry::query()
+                    ->where('facility_id', $visit->facility_id)
+                    ->where('visit_id', $visit->id)
+                    ->whereNotNull('return_room_id')
+                    ->whereHas('room', fn (Builder $query): Builder => $query->where('type', 'billing'))
+                    ->exists(),
                 'patient' => [
                     'name' => $visit->patient->name,
                     'patient_number' => $visit->patient->patient_number,

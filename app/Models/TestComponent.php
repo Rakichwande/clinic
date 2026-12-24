@@ -15,6 +15,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'name',
     'unit',
     'reference_range',
+    'lower_limit',
+    'upper_limit',
     'sort_order',
     'is_active',
 ])]

@@ -8,6 +8,7 @@ import { index as consultationsIndex } from '@/routes/consultations';
 type QueueEntry = {
     id: string;
     emergency: boolean;
+    from_lab: boolean;
     patient: {
         id: string;
         name: string;
@@ -98,6 +99,9 @@ export default function ConsultationsIndex({
                                                 ).toLocaleString()}
                                             </p>
                                         </div>
+                                        {entry.from_lab && (
+                                            <Badge>Back from lab</Badge>
+                                        )}
                                         {entry.emergency && (
                                             <Badge variant="destructive">
                                                 Emergency

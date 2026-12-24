@@ -36,6 +36,7 @@ type PendingVisit = {
     id: string;
     started_at: string;
     emergency: boolean;
+    waiting_for_lab: boolean;
     patient: {
         name: string;
         patient_number: string;
@@ -296,9 +297,7 @@ export default function BillingIndex({
                                                         maxLength={2000}
                                                     />
                                                     <InputError
-                                                        message={
-                                                            errors.notes
-                                                        }
+                                                        message={errors.notes}
                                                     />
                                                 </div>
                                                 <div className="sm:col-span-2">
@@ -367,9 +366,7 @@ export default function BillingIndex({
                                                     required
                                                 />
                                                 <InputError
-                                                    message={
-                                                        errors.opening_usd
-                                                    }
+                                                    message={errors.opening_usd}
                                                 />
                                             </div>
                                             <div className="grid gap-2 sm:col-span-2">
@@ -403,8 +400,8 @@ export default function BillingIndex({
                     ) : (
                         <Card>
                             <CardContent className="py-6 text-sm text-muted-foreground">
-                                No cash shift is open. You do not have permission
-                                to open one.
+                                No cash shift is open. You do not have
+                                permission to open one.
                             </CardContent>
                         </Card>
                     )}
@@ -512,6 +509,9 @@ export default function BillingIndex({
                                                     ).toLocaleString()}
                                                 </p>
                                             </div>
+                                            {visit.waiting_for_lab && (
+                                                <Badge>Waiting for lab</Badge>
+                                            )}
                                             {visit.emergency && (
                                                 <Badge variant="destructive">
                                                     Emergency

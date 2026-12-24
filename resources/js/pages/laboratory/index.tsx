@@ -1,521 +1,228 @@
-import { Form, Head, Link } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ArrowLeft, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import LaboratoryController from '@/actions/App/Http/Controllers/LaboratoryController';
-import InputError from '@/components/input-error';
+import { AddTests } from '@/components/laboratory/add-tests';
+import { TestPanel } from '@/components/laboratory/test-panel';
+import type { LabVisit, QueuedPatient } from '@/components/laboratory/types';
+import { statusLabel } from '@/components/laboratory/types';
+import { PageHeader } from '@/components/page-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { index as laboratoryIndex } from '@/routes/laboratory';
 
-type LabResult = {
-    value: string;
-    notes: string | null;
-    entered_by: string;
-    entered_at: string;
-    approved_by: string | null;
-    approved_at: string | null;
-};
-
-type TestComponent = {
-    id: string;
-    name: string;
-    unit: string | null;
-    reference_range: string | null;
-    is_active: boolean;
-    result: LabResult | null;
-};
-
-type LaboratoryOrder = {
-    id: string;
-    status: 'ordered' | 'sample_collected';
-    payment_status: 'paid' | 'unpaid' | 'exempt' | 'emergency';
-    ordered_at: string;
-    ordered_by: string;
-    sample_collected_at: string | null;
-    sample_collector: string | null;
-    patient: {
-        name: string;
-        patient_number: string;
-    };
-    service: {
-        name: string;
-    };
-    components: TestComponent[];
-};
-
-type PaginatedOrders = {
-    data: LaboratoryOrder[];
-    links: Array<{
-        url: string | null;
-        label: string;
-        active: boolean;
-    }>;
-};
-
-export default function LaboratoryIndex({
-    orders,
-    canCollectSamples,
-    canEnterResults,
-    canApproveResults,
-}: {
-    orders: PaginatedOrders;
+type Props = {
+    patients: QueuedPatient[];
+    current: LabVisit | null;
+    canAddTests: boolean;
     canCollectSamples: boolean;
     canEnterResults: boolean;
     canApproveResults: boolean;
-}) {
+};
+
+export default function LaboratoryIndex({
+    patients,
+    current,
+    canAddTests,
+    canCollectSamples,
+    canEnterResults,
+    canApproveResults,
+}: Props) {
+    const { errors } = usePage().props;
+    const [picked, setPicked] = useState<string | null>(null);
+    const orders = current?.orders ?? [];
+    const order =
+        orders.find((item) => item.id === picked) ??
+        orders.find((item) => item.status !== 'completed') ??
+        orders[0];
+    const allDone = orders.every((item) => item.status === 'completed');
+
     return (
         <>
-            <Head title="Laboratory requests" />
+            <Head title="Laboratory" />
+            <PageHeader
+                title="Laboratory"
+                description="Request tests, collect samples and send results back to the doctor."
+                actions={
+                    <Button variant="outline" asChild>
+                        <Link
+                            href={laboratoryIndex({
+                                query: current
+                                    ? { visit: current.visit_id }
+                                    : {},
+                            })}
+                        >
+                            Refresh
+                        </Link>
+                    </Button>
+                }
+            />
 
-            <div className="grid gap-6">
-                <div>
-                    <h1 className="text-2xl font-semibold">
-                        Laboratory requests
-                    </h1>
-                    <p className="text-sm text-muted-foreground">
-                        Review tests ordered for this branch and record sample
-                        collection.
-                    </p>
-                </div>
-
-                {orders.data.length === 0 ? (
-                    <Card>
-                        <CardContent className="py-10 text-center">
-                            <p className="font-medium">
-                                No laboratory requests are waiting.
-                            </p>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <div className="grid gap-4">
-                        {orders.data.map((order) => (
-                            <Card key={order.id}>
-                                <CardHeader>
-                                    <div className="flex flex-wrap items-start justify-between gap-3">
-                                        <div className="grid gap-1">
-                                            <CardTitle>
-                                                {order.patient.name}
-                                            </CardTitle>
-                                            <p className="text-sm text-muted-foreground">
-                                                {order.patient.patient_number}
-                                                {' · '}
-                                                {order.service.name}
-                                            </p>
-                                        </div>
-                                        <div className="flex flex-wrap justify-end gap-2">
-                                            <Badge
-                                                variant={
-                                                    order.status === 'ordered'
-                                                        ? 'secondary'
-                                                        : 'default'
-                                                }
-                                            >
-                                                {order.status === 'ordered'
-                                                    ? 'Awaiting sample'
-                                                    : 'Sample collected'}
-                                            </Badge>
-                                            {order.status === 'ordered' &&
-                                                order.payment_status ===
-                                                    'unpaid' && (
-                                                    <Badge variant="destructive">
-                                                        Payment required
-                                                    </Badge>
-                                                )}
-                                            {order.status === 'ordered' &&
-                                                order.payment_status ===
-                                                    'paid' && (
-                                                    <Badge variant="default">
-                                                        Paid
-                                                    </Badge>
-                                                )}
-                                            {order.status === 'ordered' &&
-                                                order.payment_status ===
-                                                    'emergency' && (
-                                                    <Badge variant="outline">
-                                                        Emergency exemption
-                                                    </Badge>
-                                                )}
-                                            {order.status === 'ordered' &&
-                                                order.payment_status ===
-                                                    'exempt' && (
-                                                    <Badge variant="outline">
-                                                        Sponsor
-                                                    </Badge>
-                                                )}
-                                        </div>
-                                    </div>
-                                </CardHeader>
-                                <CardContent className="grid gap-3">
-                                    <p className="text-sm text-muted-foreground">
-                                        Ordered by {order.ordered_by}
-                                        {' · '}
-                                        {new Date(
-                                            order.ordered_at,
-                                        ).toLocaleString()}
-                                    </p>
-
-                                    {order.sample_collected_at !== null && (
-                                        <p className="text-sm text-muted-foreground">
-                                            Collected by{' '}
-                                            {order.sample_collector}
-                                            {' · '}
-                                            {new Date(
-                                                order.sample_collected_at,
-                                            ).toLocaleString()}
-                                        </p>
-                                    )}
-
-                                    {order.status === 'ordered' &&
-                                        (canCollectSamples ? (
-                                            order.payment_status ===
-                                            'unpaid' ? (
-                                                <p className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">
-                                                    Sample collection is held
-                                                    until this cash test payment
-                                                    is recorded.
-                                                </p>
-                                            ) : (
-                                                <Form
-                                                    {...LaboratoryController.collectSample.form(
-                                                        order.id,
-                                                    )}
-                                                    className="grid justify-items-start gap-2"
-                                                >
-                                                    {({
-                                                        errors,
-                                                        processing,
-                                                    }) => (
-                                                        <>
-                                                            <InputError
-                                                                message={
-                                                                    errors.order
-                                                                }
-                                                            />
-                                                            <Button
-                                                                disabled={
-                                                                    processing
-                                                                }
-                                                            >
-                                                                {processing
-                                                                    ? 'Recording…'
-                                                                    : 'Record sample collected'}
-                                                            </Button>
-                                                        </>
-                                                    )}
-                                                </Form>
-                                            )
-                                        ) : (
-                                            <p className="text-sm text-muted-foreground">
-                                                You can view requests but do not
-                                                have permission to record sample
-                                                collection.
-                                            </p>
-                                        ))}
-
-                                    {order.status === 'sample_collected' && (
-                                        <div className="grid gap-4 border-t pt-4">
-                                            <h3 className="font-medium">
-                                                Test results
-                                            </h3>
-
-                                            {order.components.length === 0 ? (
-                                                <p className="text-sm text-muted-foreground">
-                                                    No result components are
-                                                    configured for this test.
-                                                </p>
-                                            ) : (
-                                                order.components.map(
-                                                    (component) => (
-                                                        <div
-                                                            key={component.id}
-                                                            className="grid gap-3 rounded-md border p-4"
-                                                        >
-                                                            <div>
-                                                                <h4 className="font-medium">
-                                                                    {
-                                                                        component.name
-                                                                    }
-                                                                    {component.unit
-                                                                        ? ` (${component.unit})`
-                                                                        : ''}
-                                                                </h4>
-                                                                {component.reference_range && (
-                                                                    <p className="text-sm text-muted-foreground">
-                                                                        Reference
-                                                                        range:{' '}
-                                                                        {
-                                                                            component.reference_range
-                                                                        }
-                                                                    </p>
-                                                                )}
-                                                            </div>
-
-                                                            {component.result && (
-                                                                <div className="grid gap-1 text-sm">
-                                                                    <p>
-                                                                        Result:{' '}
-                                                                        <span className="font-medium">
-                                                                            {
-                                                                                component
-                                                                                    .result
-                                                                                    .value
-                                                                            }
-                                                                        </span>
-                                                                    </p>
-                                                                    {component
-                                                                        .result
-                                                                        .notes && (
-                                                                        <p className="text-muted-foreground">
-                                                                            Notes:{' '}
-                                                                            {
-                                                                                component
-                                                                                    .result
-                                                                                    .notes
-                                                                            }
-                                                                        </p>
-                                                                    )}
-                                                                    <p className="text-muted-foreground">
-                                                                        Entered
-                                                                        by{' '}
-                                                                        {
-                                                                            component
-                                                                                .result
-                                                                                .entered_by
-                                                                        }
-                                                                        {' · '}
-                                                                        {new Date(
-                                                                            component
-                                                                                .result
-                                                                                .entered_at,
-                                                                        ).toLocaleString()}
-                                                                    </p>
-                                                                </div>
-                                                            )}
-
-                                                            {component.result !==
-                                                                null &&
-                                                            component.result
-                                                                .approved_at !==
-                                                                null ? (
-                                                                <Badge>
-                                                                    Approved and
-                                                                    locked
-                                                                </Badge>
-                                                            ) : component.is_active &&
-                                                              canEnterResults ? (
-                                                                <Form
-                                                                    {...LaboratoryController.storeResult.form(
-                                                                        order.id,
-                                                                    )}
-                                                                    className="grid gap-3"
-                                                                >
-                                                                    {({
-                                                                        errors,
-                                                                        processing,
-                                                                    }) => (
-                                                                        <>
-                                                                            <input
-                                                                                type="hidden"
-                                                                                name="component_id"
-                                                                                value={
-                                                                                    component.id
-                                                                                }
-                                                                            />
-                                                                            <div className="grid gap-2">
-                                                                                <Label
-                                                                                    htmlFor={`result-${order.id}-${component.id}`}
-                                                                                >
-                                                                                    Result
-                                                                                </Label>
-                                                                                <textarea
-                                                                                    id={`result-${order.id}-${component.id}`}
-                                                                                    name="result_value"
-                                                                                    required
-                                                                                    maxLength={
-                                                                                        5000
-                                                                                    }
-                                                                                    rows={
-                                                                                        3
-                                                                                    }
-                                                                                    defaultValue={
-                                                                                        component
-                                                                                            .result
-                                                                                            ?.value ??
-                                                                                        ''
-                                                                                    }
-                                                                                    className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                                                                />
-                                                                                <InputError
-                                                                                    message={
-                                                                                        errors.result_value
-                                                                                    }
-                                                                                />
-                                                                            </div>
-                                                                            <div className="grid gap-2">
-                                                                                <Label
-                                                                                    htmlFor={`result-notes-${order.id}-${component.id}`}
-                                                                                >
-                                                                                    Notes
-                                                                                </Label>
-                                                                                <textarea
-                                                                                    id={`result-notes-${order.id}-${component.id}`}
-                                                                                    name="notes"
-                                                                                    maxLength={
-                                                                                        5000
-                                                                                    }
-                                                                                    rows={
-                                                                                        2
-                                                                                    }
-                                                                                    defaultValue={
-                                                                                        component
-                                                                                            .result
-                                                                                            ?.notes ??
-                                                                                        ''
-                                                                                    }
-                                                                                    className="rounded-md border border-input bg-background px-3 py-2 text-sm"
-                                                                                />
-                                                                                <InputError
-                                                                                    message={
-                                                                                        errors.notes
-                                                                                    }
-                                                                                />
-                                                                            </div>
-                                                                            <InputError
-                                                                                message={
-                                                                                    errors.component_id
-                                                                                }
-                                                                            />
-                                                                            <InputError
-                                                                                message={
-                                                                                    errors.order
-                                                                                }
-                                                                            />
-                                                                            <Button
-                                                                                disabled={
-                                                                                    processing
-                                                                                }
-                                                                                className="justify-self-start"
-                                                                            >
-                                                                                {processing
-                                                                                    ? 'Saving…'
-                                                                                    : component.result
-                                                                                      ? 'Update result'
-                                                                                      : 'Save result'}
-                                                                            </Button>
-                                                                        </>
-                                                                    )}
-                                                                </Form>
-                                                            ) : (
-                                                                <p className="text-sm text-muted-foreground">
-                                                                    {component.is_active
-                                                                        ? 'You do not have permission to enter results.'
-                                                                        : 'This component is inactive.'}
-                                                                </p>
-                                                            )}
-                                                        </div>
-                                                    ),
-                                                )
-                                            )}
-
-                                            {canApproveResults && (
-                                                <Form
-                                                    {...LaboratoryController.approveResults.form(
-                                                        order.id,
-                                                    )}
-                                                    className="grid justify-items-start gap-2"
-                                                >
-                                                    {({
-                                                        errors,
-                                                        processing,
-                                                    }) => {
-                                                        const activeComponents =
-                                                            order.components.filter(
-                                                                (component) =>
-                                                                    component.is_active,
-                                                            );
-                                                        const allResultsEntered =
-                                                            activeComponents.length >
-                                                                0 &&
-                                                            activeComponents.every(
-                                                                (component) =>
-                                                                    component.result !==
-                                                                        null &&
-                                                                    component.result.value.trim() !==
-                                                                        '',
-                                                            );
-
-                                                        return (
-                                                            <>
-                                                                <InputError
-                                                                    message={
-                                                                        errors.order
-                                                                    }
-                                                                />
-                                                                <Button
-                                                                    disabled={
-                                                                        processing ||
-                                                                        !allResultsEntered
-                                                                    }
-                                                                >
-                                                                    {processing
-                                                                        ? 'Approving…'
-                                                                        : 'Approve results and send to doctor'}
-                                                                </Button>
-                                                            </>
-                                                        );
-                                                    }}
-                                                </Form>
-                                            )}
-                                        </div>
-                                    )}
-                                </CardContent>
-                            </Card>
-                        ))}
-                    </div>
-                )}
-
-                {orders.links.length > 3 && (
-                    <nav
-                        className="flex flex-wrap gap-2"
-                        aria-label="Laboratory request pages"
-                    >
-                        {orders.links.map((link, index) => (
-                            <Button
-                                key={`${link.label}-${index}`}
-                                variant={link.active ? 'default' : 'outline'}
-                                size="sm"
-                                disabled={link.url === null}
-                                asChild={link.url !== null}
-                            >
-                                {link.url ? (
-                                    <Link href={link.url}>
-                                        {link.label
-                                            .replace(/<[^>]*>/g, '')
-                                            .replace(/&laquo;/g, '<')
-                                            .replace(/&raquo;/g, '>')}
-                                    </Link>
-                                ) : (
-                                    <span>
-                                        {link.label
-                                            .replace(/<[^>]*>/g, '')
-                                            .replace(/&laquo;/g, '<')
-                                            .replace(/&raquo;/g, '>')}
-                                    </span>
+            {current === null ? (
+                <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
+                    No patients are waiting for the laboratory.
+                </p>
+            ) : (
+                <div className="grid items-start gap-6 lg:grid-cols-[16rem_1fr]">
+                    <nav aria-label="Laboratory queue" className="grid gap-1">
+                        {patients.map((patient) => (
+                            <Link
+                                key={patient.visit_id}
+                                href={laboratoryIndex({
+                                    query: { visit: patient.visit_id },
+                                })}
+                                preserveScroll
+                                className={cn(
+                                    'grid gap-1 rounded-md border px-3 py-2 text-sm hover:bg-muted',
+                                    patient.visit_id === current.visit_id &&
+                                        'border-primary bg-muted',
                                 )}
-                            </Button>
+                            >
+                                <span className="font-medium">
+                                    {patient.name}
+                                </span>
+                                <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                                    {patient.patient_number}
+                                    {patient.at_cashier && (
+                                        <Badge variant="outline">
+                                            At cashier
+                                        </Badge>
+                                    )}
+                                    {patient.emergency && (
+                                        <Badge variant="destructive">
+                                            Emergency
+                                        </Badge>
+                                    )}
+                                </span>
+                            </Link>
                         ))}
                     </nav>
-                )}
-            </div>
+
+                    <div className="grid min-w-0 gap-5">
+                        <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border bg-card p-4">
+                            <div className="grid gap-1">
+                                <h2 className="text-lg font-semibold">
+                                    {current.name}
+                                </h2>
+                                <p className="text-sm text-muted-foreground">
+                                    {[
+                                        current.patient_number,
+                                        current.sex,
+                                        current.age_years === null
+                                            ? null
+                                            : `${current.age_years} years`,
+                                        current.payer.type === 'sponsor'
+                                            ? `Insured: ${current.payer.name}`
+                                            : 'Cash payer',
+                                        current.location
+                                            ? `Queued at ${current.location}`
+                                            : null,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(', ')}
+                                </p>
+                            </div>
+                            {current.sent_by_doctor && canEnterResults && (
+                                <Button
+                                    disabled={!allDone}
+                                    onClick={() =>
+                                        router.post(
+                                            LaboratoryController.returnToDoctor.url(
+                                                current.visit_id,
+                                            ),
+                                        )
+                                    }
+                                >
+                                    <ArrowLeft /> Send back to doctor
+                                </Button>
+                            )}
+                        </div>
+
+                        {Object.values(errors).length > 0 && (
+                            <p
+                                role="alert"
+                                className="text-sm text-destructive"
+                            >
+                                {Object.values(errors).join(' ')}
+                            </p>
+                        )}
+
+                        <div className="grid items-start gap-5 2xl:grid-cols-[18rem_1fr]">
+                            <div className="grid gap-4">
+                                <ul className="grid gap-1">
+                                    {orders.map((item) => (
+                                        <li
+                                            key={item.id}
+                                            className={cn(
+                                                'flex items-center gap-1 rounded-md border pr-1',
+                                                item.id === order?.id &&
+                                                    'border-primary bg-muted',
+                                            )}
+                                        >
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    setPicked(item.id)
+                                                }
+                                                className="grid flex-1 gap-0.5 px-3 py-2 text-left text-sm"
+                                            >
+                                                <span className="font-medium">
+                                                    {item.name}
+                                                </span>
+                                                <span className="text-muted-foreground">
+                                                    {statusLabel(item)}
+                                                </span>
+                                            </button>
+                                            {canAddTests && item.can_remove && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    aria-label={`Remove ${item.name}`}
+                                                    onClick={() =>
+                                                        confirm(
+                                                            `Remove ${item.name}? Its charge is voided.`,
+                                                        ) &&
+                                                        router.delete(
+                                                            LaboratoryController.cancelTest.url(
+                                                                item.id,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    <Trash2 />
+                                                </Button>
+                                            )}
+                                        </li>
+                                    ))}
+                                </ul>
+                                {canAddTests && (
+                                    <AddTests
+                                        key={current.visit_id}
+                                        visit={current}
+                                    />
+                                )}
+                            </div>
+
+                            {order ? (
+                                <TestPanel
+                                    // Remount when the saved data changes, so the form shows it.
+                                    key={`${order.id}-${order.status}`}
+                                    order={order}
+                                    canCollect={canCollectSamples}
+                                    canEnter={canEnterResults}
+                                    canApprove={canApproveResults}
+                                />
+                            ) : (
+                                <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
+                                    No tests requested yet. Choose them from the
+                                    list.
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </>
     );
 }
-
-LaboratoryIndex.layout = {
-    breadcrumbs: [
-        {
-            title: 'Laboratory',
-            href: laboratoryIndex(),
-        },
-    ],
-};

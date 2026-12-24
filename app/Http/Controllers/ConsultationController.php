@@ -16,6 +16,7 @@ use App\Models\Service;
 use App\Models\Visit;
 use App\Models\Vital;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -46,7 +47,7 @@ class ConsultationController extends Controller
         $queueEntries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
-            ->where('status', 'triaged')
+            ->awaitingDoctor()
             ->when(
                 $consultationRoom !== null,
                 fn (Builder $query): Builder => $query->where('room_id', $consultationRoom->id),
@@ -55,6 +56,7 @@ class ConsultationController extends Controller
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,age_years,date_of_birth,age_estimated',
                 'visit:id,facility_id,branch_id,patient_id,emergency,started_at',
+                'fromRoom:id,facility_id,type',
             ])
             ->orderByDesc('emergency')
             ->orderBy('queued_at')
@@ -64,6 +66,7 @@ class ConsultationController extends Controller
             ->through(fn (QueueEntry $entry): array => [
                 'id' => $entry->id,
                 'emergency' => $entry->emergency,
+                'from_lab' => in_array($entry->fromRoom?->type, ['laboratory', 'billing'], true),
                 'patient' => [
                     'id' => $entry->patient->id,
                     'name' => $entry->patient->name,
@@ -141,10 +144,10 @@ class ConsultationController extends Controller
             ->whereHas('labResults', fn (Builder $query): Builder => $query->whereNotNull('approved_at'))
             ->with([
                 'service:id,facility_id,name',
-                'labResults' => fn (Builder $query): Builder => $query
+                'labResults' => fn (HasMany $query): HasMany => $query
                     ->whereNotNull('approved_at')
                     ->with([
-                        'testComponent:id,facility_id,service_id,name,unit,reference_range',
+                        'testComponent:id,facility_id,service_id,name,unit,reference_range,lower_limit,upper_limit',
                         'approvedBy:id,name',
                     ])
                     ->orderBy('approved_at')
@@ -161,6 +164,8 @@ class ConsultationController extends Controller
                     'value' => $result->result_value,
                     'unit' => $result->testComponent->unit,
                     'reference_range' => $result->testComponent->reference_range,
+                    'interpretation' => $result->interpretation,
+                    'is_anomalous' => $result->is_anomalous,
                     'notes' => $result->notes,
                     'approved_by' => $result->approvedBy->name,
                     'approved_at' => $result->approved_at->toIso8601String(),
@@ -314,6 +319,8 @@ class ConsultationController extends Controller
                         'name' => $service->name,
                     ])
                 : [],
+            'canSendToLab' => $visit->status === 'open'
+                && $request->user()->can('orders.create', $visit),
             'canPrescribe' => $canPrescribe,
             'availableProducts' => $availableProducts,
             'prescriptions' => $prescriptions,

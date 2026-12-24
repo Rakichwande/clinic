@@ -66,6 +66,16 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.summary');
     Route::post('visits/{visit}/orders', [OrderController::class, 'store'])
         ->name('visits.orders.store');
+    Route::post('visits/{visit}/send-to-lab', [OrderController::class, 'sendToLab'])
+        ->name('visits.send-to-lab');
+    Route::post('laboratory/visits/{visit}/tests', [LaboratoryController::class, 'addTests'])
+        ->name('laboratory.visits.tests.store');
+    Route::post('laboratory/visits/{visit}/return', [LaboratoryController::class, 'returnToDoctor'])
+        ->name('laboratory.visits.return');
+    Route::delete('laboratory/orders/{order}', [LaboratoryController::class, 'cancelTest'])
+        ->name('laboratory.orders.cancel');
+    Route::post('laboratory/orders/{order}/report', [LaboratoryController::class, 'submitReport'])
+        ->name('laboratory.orders.report');
     Route::post('visits/{visit}/prescriptions', [PrescriptionController::class, 'store'])
         ->name('visits.prescriptions.store');
     Route::get('visits/{visit}/prescriptions/{prescription}/print', [PrescriptionController::class, 'print'])

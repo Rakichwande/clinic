@@ -25,6 +25,12 @@ use Illuminate\Support\Carbon;
  * @property Carbon $ordered_at
  * @property string|null $sample_collected_by
  * @property Carbon|null $sample_collected_at
+ * @property string|null $specimen
+ * @property Carbon|null $sample_received_at
+ * @property int|null $turnaround_time
+ * @property string|null $turnaround_unit
+ * @property string|null $specimen_condition
+ * @property string|null $sample_tag
  */
 #[Fillable([
     'facility_id',
@@ -38,6 +44,12 @@ use Illuminate\Support\Carbon;
     'ordered_at',
     'sample_collected_by',
     'sample_collected_at',
+    'specimen',
+    'sample_received_at',
+    'turnaround_time',
+    'turnaround_unit',
+    'specimen_condition',
+    'sample_tag',
 ])]
 class Order extends Model
 {
@@ -54,6 +66,8 @@ class Order extends Model
         return [
             'ordered_at' => 'datetime',
             'sample_collected_at' => 'datetime',
+            'sample_received_at' => 'datetime',
+            'turnaround_time' => 'integer',
         ];
     }
 

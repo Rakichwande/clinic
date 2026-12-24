@@ -27,6 +27,8 @@ use Illuminate\Support\Carbon;
     'test_component_id',
     'result_value',
     'notes',
+    'interpretation',
+    'is_anomalous',
     'entered_by',
     'entered_at',
     'approved_by',
@@ -46,6 +48,7 @@ class LabResult extends Model
         return [
             'entered_at' => 'datetime',
             'approved_at' => 'datetime',
+            'is_anomalous' => 'boolean',
         ];
     }
 
