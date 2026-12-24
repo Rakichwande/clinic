@@ -326,6 +326,12 @@ class ConsultationController extends Controller
                         'name' => $service->name,
                     ])
                 : [],
+            'handover' => [
+                'canSend' => $queueEntry->status === 'consulted'
+                    && $queueEntry->return_room_id === null
+                    && $request->user()->can('consultations.record', $visit),
+                'note' => $queueEntry->handover_note,
+            ],
             'canSendToLab' => $visit->status === 'open'
                 && $request->user()->can('orders.create', $visit),
             'canPrescribe' => $canPrescribe,

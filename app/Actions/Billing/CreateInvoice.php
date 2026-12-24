@@ -19,7 +19,8 @@ class CreateInvoice
 {
     public function __construct(private RecordAuditEvent $recordAuditEvent) {}
 
-    public function handle(User $actor, Visit $visit, string $currency, Request $request): Invoice
+    /** @param  array<int, string>|null  $chargeIds  Only these lines; null bills everything. */
+    public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null): Invoice
     {
         $currency = strtoupper(trim($currency));
 
@@ -29,7 +30,7 @@ class CreateInvoice
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $visit, $currency, $request): Invoice {
+        return DB::transaction(function () use ($actor, $visit, $currency, $request, $chargeIds): Invoice {
             Facility::query()
                 ->whereKey($actor->facility_id)
                 ->lockForUpdate()
@@ -45,6 +46,7 @@ class CreateInvoice
                 ->where('facility_id', $actor->facility_id)
                 ->where('visit_id', $lockedVisit->id)
                 ->where('status', 'pending')
+                ->when($chargeIds !== null, fn ($query) => $query->whereIn('id', $chargeIds))
                 ->whereNotIn('id', InvoiceItem::withoutGlobalScopes()
                     ->where('facility_id', $actor->facility_id)
                     ->select('charge_id'))

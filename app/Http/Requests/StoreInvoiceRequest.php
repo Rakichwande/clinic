@@ -24,6 +24,9 @@ class StoreInvoiceRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'selecting' => ['sometimes', 'boolean'],
+            'charge_ids' => ['required_if:selecting,1', 'array', 'min:1'],
+            'charge_ids.*' => ['uuid'],
             'currency' => ['required', 'string', 'in:SSP,USD'],
         ];
     }

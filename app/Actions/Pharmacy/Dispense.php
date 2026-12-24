@@ -8,6 +8,7 @@ use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\StockMovement;
 use App\Models\User;
+use App\Models\Visit;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 
 class Dispense
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private BilledForDispensing $billed) {}
 
     /**
      * @return Collection<int, StockMovement>
@@ -43,6 +44,18 @@ class Dispense
             if ($lockedPrescription->product_id === null || $lockedPrescription->quantity === null) {
                 throw ValidationException::withMessages([
                     'prescription' => 'Only stock prescriptions with a recorded quantity can be dispensed.',
+                ]);
+            }
+
+            $visit = Visit::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->whereKey($lockedPrescription->visit_id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($visit->status !== 'open' || ! $this->billed->check($visit, $lockedPrescription)) {
+                throw ValidationException::withMessages([
+                    'prescription' => 'This medicine has no receipt or invoice, so it cannot be dispensed.',
                 ]);
             }
 

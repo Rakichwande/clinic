@@ -5,6 +5,7 @@ use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClinicalEntryController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\HandOverController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
@@ -98,6 +99,14 @@ Route::middleware(['auth'])->group(function () {
         ->name('billing.items.void');
     Route::delete('visits/{visit}/prescriptions/{prescription}', [PrescriptionController::class, 'destroy'])
         ->name('visits.prescriptions.destroy');
+    Route::controller(HandOverController::class)->prefix('visits/{visit}')->group(function () {
+        Route::post('to-billing', 'toBilling')->name('visits.to-billing');
+        Route::post('to-pharmacy', 'toPharmacy')->name('visits.to-pharmacy');
+        Route::post('send-back', 'sendBack')->name('visits.send-back');
+        Route::post('close', 'close')->name('visits.close');
+        Route::post('dispense/{prescription}', 'dispense')->name('visits.dispense');
+        Route::post('finalize', 'finalize')->name('visits.finalize');
+    });
     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
         ->name('billing.shifts.open');
     Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])

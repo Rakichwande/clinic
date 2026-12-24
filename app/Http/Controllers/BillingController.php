@@ -10,6 +10,7 @@ use App\Actions\Billing\ReverseChargeSource;
 use App\Actions\Billing\TakePayment;
 use App\Actions\Billing\VoidCharge;
 use App\Actions\Billing\VoidItem;
+use App\Actions\Queue\PatientsInRoom;
 use App\Actions\Queue\SignedInRoom;
 use App\Http\Requests\CloseCashShiftRequest;
 use App\Http\Requests\OpenCashShiftRequest;
@@ -36,7 +37,7 @@ use RuntimeException;
 
 class BillingController extends Controller
 {
-    public function index(Request $request, SignedInRoom $signedInRoom): Response
+    public function index(Request $request, SignedInRoom $signedInRoom, PatientsInRoom $patientsInRoom): Response
     {
         $this->authorize('billing.view');
 
@@ -222,6 +223,7 @@ class BillingController extends Controller
         return Inertia::render('billing/index', [
             'branchName' => $branch->name,
             'isSignedInToBillingRoom' => $room !== null,
+            'patients' => $patientsInRoom->handle($room),
             'pendingVisits' => $pendingVisits,
             'invoices' => $invoices,
             'canCreateInvoices' => $actor->can('billing.create_invoice'),
@@ -247,6 +249,7 @@ class BillingController extends Controller
             $visit,
             (string) $request->validated('currency'),
             $request,
+            $request->validated('charge_ids'),
         );
 
         Inertia::flash('toast', [

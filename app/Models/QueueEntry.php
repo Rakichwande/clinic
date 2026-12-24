@@ -35,6 +35,8 @@ use Illuminate\Support\Carbon;
     'from_room_id',
     'return_room_id',
     'destination_room_id',
+    'doctor_room_id',
+    'handover_note',
     'status',
     'emergency',
     'queued_at',
@@ -59,14 +61,18 @@ class QueueEntry extends Model
         ];
     }
 
-    /** Patients the doctor has to act on: newly triaged, or back from the lab. */
+    /** Patients the doctor has to act on: newly triaged, sent back, or with a medicine still waiting. */
     public function scopeAwaitingDoctor(Builder $query): Builder
     {
         return $query->where(fn (Builder $query) => $query
             ->where('status', 'triaged')
             ->orWhere(fn (Builder $query) => $query
                 ->where('status', 'consulted')
-                ->whereHas('fromRoom', fn (Builder $query) => $query->whereIn('type', ['laboratory', 'billing']))));
+                ->where(fn (Builder $query) => $query
+                    ->whereHas('fromRoom', fn (Builder $query) => $query->whereIn('type', ['laboratory', 'billing', 'pharmacy']))
+                    ->orWhereHas('visit.prescriptions', fn (Builder $query) => $query
+                        ->whereNotNull('product_id')
+                        ->where('status', 'prescribed')))));
     }
 
     /** @return BelongsTo<Visit, $this> */
