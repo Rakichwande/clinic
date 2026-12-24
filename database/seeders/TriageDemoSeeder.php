@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\Payer;
+use App\Models\Room;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
@@ -79,7 +80,7 @@ class TriageDemoSeeder extends Seeder
                         ['payer_id' => $payerId, 'emergency' => $emergency],
                         $request,
                     );
-                    $sendToQueue->handle($admin, $visit, $branch->id, $request);
+                    $sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
                 }
             });
         } finally {

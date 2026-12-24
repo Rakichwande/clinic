@@ -35,6 +35,8 @@ Route::middleware(['auth'])->group(function () {
     Route::post('patients/{patient}/visits', [VisitController::class, 'store'])
         ->name('patients.visits.store');
     Route::get('queue', [QueueController::class, 'index'])->name('queue.index');
+    Route::post('queue/visits/{visit}/triage-room', [QueueController::class, 'assign'])
+        ->name('queue.triage-room.store');
     Route::post('rooms/sign-in', [RoomController::class, 'store'])->name('rooms.sign-in');
     Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
     Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])

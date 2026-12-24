@@ -8,7 +8,9 @@ use App\Actions\Laboratory\CancelLabTest;
 use App\Actions\Laboratory\CollectSample;
 use App\Actions\Laboratory\EnterResult;
 use App\Actions\Laboratory\ReturnToDoctor;
+use App\Actions\Laboratory\RouteLabPatient;
 use App\Actions\Laboratory\SubmitLabReport;
+use App\Actions\Queue\SignedInRoom;
 use App\Http\Requests\ApproveLabResultsRequest;
 use App\Http\Requests\CollectSampleRequest;
 use App\Http\Requests\StoreLabResultRequest;
@@ -29,7 +31,7 @@ use Inertia\Response;
 
 class LaboratoryController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, SignedInRoom $signedInRoom, RouteLabPatient $routeLabPatient): Response
     {
         $this->authorize('laboratory.view');
 
@@ -42,16 +44,24 @@ class LaboratoryController extends Controller
             ->whereIn('status', ['ordered', 'sample_collected'])
             ->whereHas('service', fn (Builder $query): Builder => $query->where('category', 'laboratory'));
 
-        // Anyone sent here by a doctor, plus anyone with a test still to finish.
+        $room = $signedInRoom->ofType($request, 'laboratory');
+
+        // Patients in this room, plus tests ordered for someone not yet sent to any lab room.
         $entries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereHas('visit', fn (Builder $query): Builder => $query->where('status', 'open'))
-            ->where(fn (Builder $query): Builder => $query
-                ->whereNotNull('return_room_id')
-                ->orWhereIn('visit_id', $openLabOrder(Order::query()
-                    ->where('facility_id', $facilityId)
-                    ->where('branch_id', $branchId))->select('visit_id')))
+            ->when(
+                $room === null,
+                fn (Builder $query) => $query->whereRaw('1 = 0'),
+                fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                    ->where('room_id', $room->id)
+                    ->orWhere(fn (Builder $query) => $query
+                        ->whereDoesntHave('room', fn (Builder $query) => $query->where('type', 'laboratory'))
+                        ->whereIn('visit_id', $openLabOrder(Order::query()
+                            ->where('facility_id', $facilityId)
+                            ->where('branch_id', $branchId))->select('visit_id')))),
+            )
             ->with([
                 'patient:id,facility_id,patient_number,name,sex,date_of_birth,age_years',
                 'visit.payer:id,facility_id,name,type',
@@ -61,10 +71,11 @@ class LaboratoryController extends Controller
             ->orderBy('arrived_at')
             ->orderBy('id')
             ->limit(100)
-            ->get();
+            ->get()
+            ->reject(fn (QueueEntry $entry): bool => $this->heldForPayment($entry, $routeLabPatient))
+            ->values();
 
         $selected = $entries->firstWhere('visit_id', $request->query('visit'))
-            ?? $entries->first(fn (QueueEntry $entry): bool => $entry->room?->type !== 'billing')
             ?? $entries->first();
 
         return Inertia::render('laboratory/index', [
@@ -73,14 +84,35 @@ class LaboratoryController extends Controller
                 'name' => $entry->patient->name,
                 'patient_number' => $entry->patient->patient_number,
                 'emergency' => $entry->emergency,
-                'at_cashier' => $entry->return_room_id !== null && $entry->room?->type === 'billing',
+                'not_sent' => $entry->room_id !== $room?->id,
             ])->values(),
+            'isSignedInToLabRoom' => $room !== null,
             'current' => $selected === null ? null : $this->serializeVisit($selected),
             'canAddTests' => $request->user()->can('orders.create'),
             'canCollectSamples' => $request->user()->can('laboratory.collect'),
             'canEnterResults' => $request->user()->can('laboratory.results.enter'),
             'canApproveResults' => $request->user()->can('laboratory.results.approve'),
         ]);
+    }
+
+    /** A cash patient whose open tests are all unpaid is not lab work yet. */
+    private function heldForPayment(QueueEntry $entry, RouteLabPatient $routeLabPatient): bool
+    {
+        if (! $routeLabPatient->owesForTests($entry->visit)) {
+            return false;
+        }
+
+        $orders = Order::query()
+            ->where('facility_id', $entry->facility_id)
+            ->where('visit_id', $entry->visit_id);
+
+        return ! (clone $orders)->where('status', 'sample_collected')->exists()
+            && ! Charge::query()
+                ->where('facility_id', $entry->facility_id)
+                ->where('charge_source_type', 'test_order')
+                ->where('status', 'paid')
+                ->whereIn('charge_source_id', (clone $orders)->where('status', 'ordered')->select('id'))
+                ->exists();
     }
 
     public function addTests(StoreLabTestsRequest $request, Visit $visit, AddLabTests $action): RedirectResponse

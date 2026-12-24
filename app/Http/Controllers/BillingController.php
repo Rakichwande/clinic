@@ -7,6 +7,7 @@ use App\Actions\Billing\CloseCashShift;
 use App\Actions\Billing\CreateInvoice;
 use App\Actions\Billing\OpenCashShift;
 use App\Actions\Billing\TakePayment;
+use App\Actions\Queue\SignedInRoom;
 use App\Http\Requests\CloseCashShiftRequest;
 use App\Http\Requests\OpenCashShiftRequest;
 use App\Http\Requests\StoreInvoiceRequest;
@@ -31,7 +32,7 @@ use RuntimeException;
 
 class BillingController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, SignedInRoom $signedInRoom): Response
     {
         $this->authorize('billing.view');
 
@@ -61,7 +62,21 @@ class BillingController extends Controller
             ->limit(10)
             ->get();
 
+        $room = $signedInRoom->ofType($request, 'billing');
+
+        // Hide only patients queued at another cashier. Charges with no cashier queue stay visible.
+        $elsewhere = QueueEntry::query()
+            ->where('facility_id', $facilityId)
+            ->where('branch_id', $branchId)
+            ->whereHas('room', fn (Builder $query): Builder => $query
+                ->where('type', 'billing')
+                ->where('is_active', true)
+                ->whereKeyNot($room?->id))
+            ->select('visit_id');
+
         $pendingVisits = Visit::query()
+            ->when($room === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->whereNotIn('id', clone $elsewhere)
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereHas(
@@ -122,6 +137,8 @@ class BillingController extends Controller
             ]);
 
         $invoices = Invoice::query()
+            ->when($room === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
+            ->whereNotIn('visit_id', clone $elsewhere)
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereIn('status', ['open', 'partially_paid', 'paid'])
@@ -197,6 +214,7 @@ class BillingController extends Controller
 
         return Inertia::render('billing/index', [
             'branchName' => $branch->name,
+            'isSignedInToBillingRoom' => $room !== null,
             'pendingVisits' => $pendingVisits,
             'invoices' => $invoices,
             'canCreateInvoices' => $actor->can('billing.create_invoice'),

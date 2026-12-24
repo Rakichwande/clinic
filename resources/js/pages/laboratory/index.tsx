@@ -1,3 +1,4 @@
+import { RoomNotice } from '@/components/room-notice';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useState } from 'react';
@@ -19,6 +20,7 @@ type Props = {
     canCollectSamples: boolean;
     canEnterResults: boolean;
     canApproveResults: boolean;
+    isSignedInToLabRoom: boolean;
 };
 
 export default function LaboratoryIndex({
@@ -28,6 +30,7 @@ export default function LaboratoryIndex({
     canCollectSamples,
     canEnterResults,
     canApproveResults,
+    isSignedInToLabRoom,
 }: Props) {
     const { errors } = usePage().props;
     const [picked, setPicked] = useState<string | null>(null);
@@ -59,6 +62,8 @@ export default function LaboratoryIndex({
                 }
             />
 
+            {!isSignedInToLabRoom && <RoomNotice type="laboratory" />}
+
             {current === null ? (
                 <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
                     No patients are waiting for the laboratory.
@@ -84,9 +89,9 @@ export default function LaboratoryIndex({
                                 </span>
                                 <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
                                     {patient.patient_number}
-                                    {patient.at_cashier && (
+                                    {patient.not_sent && (
                                         <Badge variant="outline">
-                                            At cashier
+                                            Not sent to lab yet
                                         </Badge>
                                     )}
                                     {patient.emergency && (

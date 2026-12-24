@@ -4,7 +4,6 @@ namespace App\Actions\Queue;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Models\Patient;
-use App\Models\Payer;
 use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\User;
@@ -15,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class SendToQueue
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private ConsultationFeeGate $gate) {}
 
     public function handle(User $actor, Visit $visit, string $branchId, Request $request, ?string $triageRoomId = null): QueueEntry
     {
@@ -86,12 +85,11 @@ class SendToQueue
                 ->orderBy('id')
                 ->value('id');
 
+            // Only an explicitly chosen room is used; otherwise it is assigned from the queue.
+            $chosenRoomId = $triageRoomId === null ? null : $triageRoom->id;
+
             // Cash patients pay at the cashier first. Insured patients and emergencies do not.
-            $mustPay = ! $lockedVisit->emergency
-                && ($lockedVisit->payer_id === null || Payer::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->whereKey($lockedVisit->payer_id)
-                    ->value('type') !== 'sponsor');
+            $mustPay = $this->gate->applies($lockedVisit);
 
             $cashierRoomId = $mustPay
                 ? Room::withoutGlobalScopes()
@@ -116,9 +114,9 @@ class SendToQueue
                 'branch_id' => $branchId,
                 'visit_id' => $lockedVisit->id,
                 'patient_id' => $lockedVisit->patient_id,
-                'room_id' => $mustPay ? $cashierRoomId : $triageRoom->id,
+                'room_id' => $mustPay ? $cashierRoomId : ($chosenRoomId ?? $receptionRoomId),
                 'from_room_id' => $receptionRoomId,
-                'destination_room_id' => $mustPay ? $triageRoom->id : null,
+                'destination_room_id' => $mustPay ? $chosenRoomId : null,
                 'status' => $mustPay ? 'awaiting_payment' : 'waiting',
                 'emergency' => $lockedVisit->emergency,
                 'queued_at' => $queuedAt,
