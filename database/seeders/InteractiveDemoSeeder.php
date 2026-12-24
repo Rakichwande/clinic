@@ -79,10 +79,24 @@ class InteractiveDemoSeeder extends Seeder
 
             try {
                 $this->seedDemoRecords($facility, $branch, $actor);
+                $this->leaveWaitingPatientsUnassigned($branch);
             } finally {
                 Auth::logout();
             }
         });
+    }
+
+    /** Patients not yet triaged wait on the queue for someone to send them. */
+    private function leaveWaitingPatientsUnassigned(Branch $branch): void
+    {
+        $rooms = Room::withoutGlobalScopes()->where('branch_id', $branch->id);
+
+        QueueEntry::withoutGlobalScopes()
+            ->where('branch_id', $branch->id)
+            ->where('status', 'waiting')
+            ->where('emergency', false)
+            ->whereIn('room_id', (clone $rooms)->where('type', 'triage')->select('id'))
+            ->update(['room_id' => (clone $rooms)->where('type', 'reception')->orderBy('name')->value('id'), 'from_room_id' => null]);
     }
 
     private function ensureDemoDatabase(): void

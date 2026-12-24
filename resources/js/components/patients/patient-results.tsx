@@ -176,7 +176,7 @@ export default function PatientResults({
                                                 />
                                             </div>
 
-                                            <div className="grid gap-2">
+                                            <div className="hidden gap-2 [form:has(input[name=emergency]:checked)_&]:grid">
                                                 <Label
                                                     htmlFor={`triage-${patient.id}`}
                                                 >
@@ -188,7 +188,7 @@ export default function PatientResults({
                                                     className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                                                 >
                                                     <option value="">
-                                                        Assign later from queue
+                                                        Select triage room
                                                     </option>
                                                     {triageRooms.map((room) => (
                                                         <option

@@ -19,6 +19,14 @@ class StoreVisitRequest extends FormRequest
      *
      * @return array<string, array<mixed>|string>
      */
+    /** Only an emergency is sent to triage from reception; everyone else waits on the queue. */
+    protected function prepareForValidation(): void
+    {
+        if (! $this->boolean('emergency')) {
+            $this->merge(['triage_room_id' => null]);
+        }
+    }
+
     public function rules(): array
     {
         $facilityId = $this->user()->facility_id;

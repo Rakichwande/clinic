@@ -25,7 +25,7 @@ class PatientsInRoom
             ->whereNull('return_room_id')
             ->with(['visit', 'patient:id,facility_id,branch_id,patient_number,name'])
             ->orderByDesc('emergency')
-            ->orderBy('arrived_at')
+            ->orderBy('queued_at')
             ->get()
             ->map(fn (QueueEntry $entry): array => [
                 'visit_id' => $entry->visit_id,

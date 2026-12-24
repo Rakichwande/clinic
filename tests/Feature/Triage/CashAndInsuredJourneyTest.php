@@ -38,11 +38,26 @@ function journeyCheckIn(object $test, string $number, string $payer, bool $emerg
     journeyAs($test, 'demo.reception', 'Reception')->post(route('patients.visits.store', $patient), [
         'payer_id' => Payer::withoutGlobalScopes()->where('code', $payer)->value('id'),
         'service_id' => Service::withoutGlobalScopes()->where('code', 'DEMO-CONSULT')->value('id'),
-        'triage_room_id' => journeyRoom($test->branch, 'Triage Room 2')->id,
+        'triage_room_id' => $emergency ? journeyRoom($test->branch, 'Triage Room 2')->id : null,
         'emergency' => $emergency,
     ])->assertSessionHasNoErrors();
 
-    return Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->firstOrFail();
+    $visit = Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->firstOrFail();
+
+    // Anyone free to go is sent from the queue; cash patients are sent after paying.
+    if (! $emergency && journeyEntry($visit)->status === 'waiting') {
+        journeySend($test, $visit);
+    }
+
+    return $visit;
+}
+
+function journeySend(object $test, Visit $visit): void
+{
+    journeyAs($test, 'demo.reception', 'Reception')->post(route('queue.triage-room.store', $visit), [
+        'room_id' => journeyRoom($test->branch, 'Triage Room 2')->id,
+        'skip_reason' => 'Test',
+    ])->assertSessionHasNoErrors();
 }
 
 function journeyEntry(Visit $visit): QueueEntry
@@ -77,10 +92,12 @@ it('holds a cash patient at the cashier until the fee is paid', function () {
     expect(journeyEntry($visit)->status)->toBe('awaiting_payment');
 
     $pay('14000.00');
-    expect(journeyEntry($visit))->status->toBe('waiting')->room_id->toBe($triage->id);
+    expect(journeyEntry($visit))->status->toBe('waiting')->room_id->toBe(journeyRoom($this->branch, 'Reception')->id);
+    journeySend($this, $visit);
+    expect(journeyEntry($visit)->room_id)->toBe($triage->id);
 });
 
-it('sends insured and emergency patients straight to the chosen triage room', function () {
+it('lets insured patients be sent at once and emergencies go straight to their room', function () {
     $triage = journeyRoom($this->branch, 'Triage Room 2');
 
     foreach ([['DEMO-0021', 'DEMO-INSURER', false], ['DEMO-0023', 'DEMO-CASH', true]] as [$number, $payer, $emergency]) {

@@ -47,6 +47,7 @@ function sendToRoom(object $test, Visit $visit): object
 {
     return assignAs($test, 'demo.reception')->post(route('queue.triage-room.store', $visit), [
         'room_id' => assignRoom($test->branch, 'Triage Room 2')->id,
+        'skip_reason' => 'Test',
     ]);
 }
 
