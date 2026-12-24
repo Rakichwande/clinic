@@ -18,15 +18,20 @@ function queueTestUser(Facility $facility): User
         'permissions' => ['queue.send'],
     ]);
 
-    return User::factory()->create([
+    $user = User::factory()->create([
         'facility_id' => $facility->id,
         'role_id' => $role->id,
     ]);
+    test()->actingAs($user);
+
+    return $user;
 }
 
 it('sends an emergency visit to the queue and records an audit event', function () {
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
+    testRoom($branch, 'triage');
+    testRoom($branch, 'billing');
     $patient = Patient::factory()->create([
         'facility_id' => $facility->id,
         'branch_id' => $branch->id,
@@ -59,6 +64,8 @@ it('sends an emergency visit to the queue and records an audit event', function 
 it('rejects sending a closed visit to the queue', function () {
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
+    testRoom($branch, 'triage');
+    testRoom($branch, 'billing');
     $patient = Patient::factory()->create([
         'facility_id' => $facility->id,
         'branch_id' => $branch->id,
@@ -91,6 +98,8 @@ it('rejects sending a closed visit to the queue', function () {
 it('rejects sending the same visit to the queue twice', function () {
     $facility = Facility::factory()->create();
     $branch = Branch::factory()->create(['facility_id' => $facility->id]);
+    testRoom($branch, 'triage');
+    testRoom($branch, 'billing');
     $patient = Patient::factory()->create([
         'facility_id' => $facility->id,
         'branch_id' => $branch->id,

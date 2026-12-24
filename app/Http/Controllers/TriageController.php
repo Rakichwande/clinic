@@ -3,12 +3,16 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Queue\MoveToRoom;
+use App\Actions\Triage\RecordProcedure;
 use App\Actions\Triage\RecordVitals;
 use App\Http\Requests\MoveToRoomRequest;
+use App\Http\Requests\StoreTriageProcedureRequest;
 use App\Http\Requests\StoreVitalsRequest;
 use App\Models\Patient;
 use App\Models\QueueEntry;
 use App\Models\Room;
+use App\Models\Service;
+use App\Models\TriageProcedure;
 use App\Models\Visit;
 use App\Models\Vital;
 use Illuminate\Http\RedirectResponse;
@@ -54,7 +58,7 @@ class TriageController extends Controller
                 'patient:id,facility_id,branch_id,patient_number,name,surname,other_names,date_of_birth,age_years,age_estimated,sex,address,town,occupation',
                 'visit:id,facility_id,branch_id,patient_id,payer_id,emergency',
                 'visit.payer:id,facility_id,name',
-                'visit.latestVital:id,facility_id,visit_id,recorded_at,temperature_c,pulse_rate,respiratory_rate,systolic_bp,diastolic_bp,oxygen_saturation,weight_kg,height_cm,pain_score,notes',
+                'visit.latestVital:id,facility_id,visit_id,recorded_at,temperature_c,pulse_rate,respiratory_rate,systolic_bp,diastolic_bp,oxygen_saturation,weight_kg,height_cm,pain_score,notes,abnormal_flags',
                 'fromRoom:id,facility_id,name',
             ])
             ->orderByDesc('emergency')
@@ -86,6 +90,17 @@ class TriageController extends Controller
                     'id' => $entry->visit->id,
                     'payer' => $entry->visit->payer?->name,
                     'note' => null,
+                    'procedures' => TriageProcedure::query()
+                        ->where('visit_id', $entry->visit_id)
+                        ->with('service:id,facility_id,name')
+                        ->orderBy('performed_at')
+                        ->get()
+                        ->map(fn (TriageProcedure $procedure): array => [
+                            'id' => $procedure->id,
+                            'name' => $procedure->service->name,
+                            'quantity' => $procedure->quantity,
+                            'notes' => $procedure->notes,
+                        ]),
                 ],
                 'latest_vitals' => $this->formatLatestVital($entry->visit->latestVital),
             ]);
@@ -108,6 +123,12 @@ class TriageController extends Controller
             'queueEntries' => $queueEntries,
             'isSignedInToTriageRoom' => $triageRoom !== null,
             'consultationRooms' => $consultationRooms,
+            'procedureServices' => Service::query()
+                ->where('facility_id', $facilityId)
+                ->where('category', 'procedure')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'canRecordVitals' => $request->user()->can('triage.record'),
             'canViewConsultations' => $request->user()->can('consultations.view'),
         ]);
@@ -157,6 +178,7 @@ class TriageController extends Controller
             'height_cm' => $heightCm,
             'bmi' => $bmi,
             'pain_score' => $vital->pain_score,
+            'abnormal_flags' => $vital->abnormal_flags ?? [],
             'notes' => $vital->notes,
         ];
     }
@@ -184,6 +206,26 @@ class TriageController extends Controller
                 ? 'Vitals recorded. Review against clinician-approved reference ranges.'
                 : 'Vitals recorded. Review flagged measurements: '.implode(', ', $vital->abnormal_flags).'.',
         ]);
+
+        return to_route('triage.index');
+    }
+
+    public function storeProcedure(
+        StoreTriageProcedureRequest $request,
+        Visit $visit,
+        RecordProcedure $action,
+    ): RedirectResponse {
+        $branchId = $request->session()->get('branch_id');
+
+        abort_unless(is_string($branchId), 403);
+
+        $action->handle($request->user(), $visit, $branchId, [
+            'service_id' => $request->string('service_id')->toString(),
+            'quantity' => $request->integer('quantity'),
+            'notes' => $request->filled('notes') ? $request->string('notes')->toString() : null,
+        ], $request);
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => 'Procedure recorded and added to the bill.']);
 
         return to_route('triage.index');
     }

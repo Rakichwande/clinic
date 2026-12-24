@@ -39,6 +39,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
     Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])
         ->name('visits.vitals.store');
+    Route::post('visits/{visit}/procedures', [TriageController::class, 'storeProcedure'])
+        ->name('visits.procedures.store');
     Route::post('visits/{visit}/queue/move', [TriageController::class, 'move'])
         ->middleware('can:triage.record')
         ->name('visits.queue.move');

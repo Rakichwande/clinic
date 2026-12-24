@@ -22,11 +22,13 @@ class QueueController extends Controller
         $queueEntries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
-            ->where('status', 'waiting')
+            ->whereIn('status', ['awaiting_payment', 'waiting'])
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,phone',
                 'visit:id,facility_id,branch_id,patient_id,payer_id,status,emergency,started_at',
                 'visit.payer:id,name,type',
+                'room:id,facility_id,name',
+                'destinationRoom:id,facility_id,name',
                 'visit.charges:id,facility_id,visit_id,service_id,payer_id,currency,quantity,unit_price,total_amount,status',
                 'visit.charges.service:id,name',
             ])
@@ -38,6 +40,8 @@ class QueueController extends Controller
             ->through(fn (QueueEntry $entry): array => [
                 'id' => $entry->id,
                 'status' => $entry->status,
+                'room' => $entry->room?->name,
+                'destination_room' => $entry->destinationRoom?->name,
                 'emergency' => $entry->emergency,
                 'queued_at' => $entry->queued_at->toIso8601String(),
                 'patient' => [

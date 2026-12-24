@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\Branch;
+use App\Models\Room;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,4 +49,13 @@ expect()->extend('toBeOne', function () {
 function something()
 {
     // ..
+}
+
+/** A room of the given type in the branch, created once. */
+function testRoom(Branch $branch, string $type): Room
+{
+    return Room::withoutGlobalScopes()->firstOrCreate(
+        ['facility_id' => $branch->facility_id, 'branch_id' => $branch->id, 'name' => "Test {$type}"],
+        ['type' => $type, 'is_active' => true],
+    );
 }

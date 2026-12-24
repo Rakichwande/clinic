@@ -4,7 +4,7 @@ use App\Models\Branch;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\User;
-use Illuminate\Support\Carbon;
+use Carbon\CarbonInterface;
 
 it('casts patient attributes and exposes the branch and visits relationships', function () {
     $facility = Facility::factory()->create();
@@ -21,7 +21,7 @@ it('casts patient attributes and exposes the branch and visits relationships', f
     $user->forceFill(['facility_id' => $facility->id]);
     $this->actingAs($user);
 
-    expect($patient->date_of_birth)->toBeInstanceOf(Carbon::class)
+    expect($patient->date_of_birth)->toBeInstanceOf(CarbonInterface::class)
         ->and($patient->age_years)->toBeInt()
         ->and($patient->age_estimated)->toBeTrue()
         ->and($patient->branch->is($branch))->toBeTrue()

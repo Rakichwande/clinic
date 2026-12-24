@@ -7,6 +7,7 @@ use App\Http\Requests\StorePatientRequest;
 use App\Models\Patient;
 use App\Models\Payer;
 use App\Models\QueueEntry;
+use App\Models\Room;
 use App\Models\Service;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -58,7 +59,7 @@ class PatientController extends Controller
             $queued = QueueEntry::query()
                 ->where('facility_id', $facilityId)
                 ->whereIn('patient_id', $patients->pluck('id'))
-                ->whereIn('status', ['waiting', 'triaged'])
+                ->whereIn('status', ['awaiting_payment', 'waiting', 'triaged'])
                 ->pluck('patient_id')
                 ->flip();
 
@@ -79,6 +80,13 @@ class PatientController extends Controller
                 ->where('type', 'cash')
                 ->orderBy('name')
                 ->value('id'),
+            'triageRooms' => Room::query()
+                ->where('facility_id', $facilityId)
+                ->where('branch_id', $request->session()->get('branch_id'))
+                ->where('type', 'triage')
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(['id', 'name']),
             'consultationServices' => Service::query()
                 ->where('facility_id', $facilityId)
                 ->where('is_active', true)

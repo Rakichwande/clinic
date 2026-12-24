@@ -43,6 +43,7 @@ function consultedPrescriptionQueueEntry(
 
     return QueueEntry::factory()->create([
         'facility_id' => $facility->id,
+        'room_id' => testRoom($branch, 'consultation')->id,
         'branch_id' => $branch->id,
         'visit_id' => $visit->id,
         'patient_id' => $patient->id,
@@ -86,7 +87,7 @@ it('records a prescription from an active medicine with enough unexpired stock',
     $user = prescriptionTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
             'product_id' => $product->id,
             'quantity' => '10.000',
@@ -127,7 +128,7 @@ it('records an external prescription without stock or a charge and provides a pr
     $user = prescriptionTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
             'source' => 'external',
             'external_name' => 'Medicine unavailable at clinic',
@@ -144,7 +145,7 @@ it('records an external prescription without stock or a charge and provides a pr
     $this->assertDatabaseCount('charges', 0);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('visits.prescriptions.print', [
             'visit' => $visit->id,
             'prescription' => $prescription->id,
@@ -190,7 +191,7 @@ it('rejects inactive, expired, or insufficient facility stock', function () {
 
     foreach ([$expiredProduct, $insufficientProduct] as $unavailableProduct) {
         $this->actingAs($user)
-            ->withSession(['branch_id' => $branch->id])
+            ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
             ->from(route('visits.consultations.show', $visit))
             ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
                 'product_id' => $unavailableProduct->id,
@@ -203,7 +204,7 @@ it('rejects inactive, expired, or insufficient facility stock', function () {
     }
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->from(route('visits.consultations.show', $visit))
         ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
             'product_id' => $inactiveProduct->id,
@@ -226,7 +227,7 @@ it('rejects prescriptions before consultation and after a visit is closed', func
     ]);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.prescriptions.store', $visit), $externalInput)
         ->assertSessionHasErrors([
             'visit' => 'A prescription can only be added after a consultation.',
@@ -239,7 +240,7 @@ it('rejects prescriptions before consultation and after a visit is closed', func
     ]);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.prescriptions.store', $visit), $externalInput)
         ->assertSessionHasErrors([
             'visit' => 'A prescription can only be added to an open visit.',
@@ -258,7 +259,7 @@ it('requires prescription permission and hides products belonging to another fac
     $user = prescriptionTestUser($facility, ['consultations.view']);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
             'product_id' => $otherProduct->id,
         ]))
@@ -266,7 +267,7 @@ it('requires prescription permission and hides products belonging to another fac
 
     $user = prescriptionTestUser($facility);
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->from(route('visits.consultations.show', $visit))
         ->post(route('visits.prescriptions.store', $visit), prescriptionInput([
             'product_id' => $otherProduct->id,
@@ -305,7 +306,7 @@ it('shows only medicines with positive unexpired stock to an authorized prescrib
     $user = prescriptionTestUser($facility);
 
     $this->actingAs($user)
-        ->withSession(['branch_id' => $branch->id])
+        ->withSession(['branch_id' => $branch->id, 'room_id' => testRoom($branch, 'consultation')->id])
         ->get(route('visits.consultations.show', $visit))
         ->assertOk()
         ->assertInertia(fn ($page) => $page

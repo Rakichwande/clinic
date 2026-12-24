@@ -41,9 +41,11 @@ class TriageDemoSeeder extends Seeder
         Auth::login($admin);
 
         try {
+            // Insured patients go straight to triage, so these appear there at once.
             $payerId = Payer::query()
                 ->where('facility_id', $facility->id)
-                ->where('type', 'cash')
+                ->where('type', 'sponsor')
+                ->orderBy('code')
                 ->value('id');
 
             // name, sex, age, town, emergency

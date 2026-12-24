@@ -4,6 +4,7 @@ namespace App\Actions\Billing;
 
 use App\Actions\Audit\RecordAuditEvent;
 use App\Actions\Laboratory\RouteLabPatient;
+use App\Actions\Queue\ReleaseToTriage;
 use App\Models\CashShift;
 use App\Models\Charge;
 use App\Models\ExchangeRate;
@@ -23,6 +24,7 @@ class TakePayment
     public function __construct(
         private RecordAuditEvent $recordAuditEvent,
         private RouteLabPatient $routeLabPatient,
+        private ReleaseToTriage $releaseToTriage,
     ) {}
 
     /**
@@ -246,6 +248,7 @@ class TakePayment
                     ->whereKey($lockedInvoice->visit_id)
                     ->firstOrFail();
                 $this->routeLabPatient->handle($visit);
+                $this->releaseToTriage->handle($visit);
             }
 
             $this->recordAuditEvent->handle(

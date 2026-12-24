@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\Branch;
 use App\Models\User;
 
 test('guests are redirected to the login page', function () {
@@ -9,8 +10,7 @@ test('guests are redirected to the login page', function () {
 
 test('authenticated users can visit the dashboard', function () {
     $user = User::factory()->create();
-    $this->actingAs($user);
-
-    $response = $this->get(route('dashboard'));
+    $branch = Branch::factory()->create(['facility_id' => $user->facility_id]);
+    $response = $this->actingAs($user)->withSession(['branch_id' => $branch->id])->get(route('dashboard'));
     $response->assertOk();
 });

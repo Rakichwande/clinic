@@ -35,12 +35,14 @@ export default function PatientResults({
     payers,
     cashPayerId,
     consultationServices,
+    triageRooms,
 }: {
     patients: Patient[];
     search: string;
     payers: Payer[];
     cashPayerId: string | null;
     consultationServices: Service[];
+    triageRooms: Service[];
 }) {
     const { auth } = usePage().props;
 
@@ -154,7 +156,7 @@ export default function PatientResults({
                                                     className="h-10 rounded-md border border-input bg-background px-3 text-sm"
                                                 >
                                                     <option value="">
-                                                        Add later
+                                                        Select fee
                                                     </option>
                                                     {consultationServices.map(
                                                         (service) => (
@@ -171,6 +173,33 @@ export default function PatientResults({
                                                 </select>
                                                 <InputError
                                                     message={errors.service_id}
+                                                />
+                                            </div>
+
+                                            <div className="grid gap-2">
+                                                <Label
+                                                    htmlFor={`triage-${patient.id}`}
+                                                >
+                                                    Send to
+                                                </Label>
+                                                <select
+                                                    id={`triage-${patient.id}`}
+                                                    name="triage_room_id"
+                                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                                                >
+                                                    {triageRooms.map((room) => (
+                                                        <option
+                                                            key={room.id}
+                                                            value={room.id}
+                                                        >
+                                                            {room.name}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                                <InputError
+                                                    message={
+                                                        errors.triage_room_id
+                                                    }
                                                 />
                                             </div>
 
@@ -191,8 +220,7 @@ export default function PatientResults({
 
                                             <div className="sm:col-span-2">
                                                 <Button disabled={processing}>
-                                                    Start visit and send to
-                                                    queue
+                                                    Start visit
                                                 </Button>
                                             </div>
                                         </>
