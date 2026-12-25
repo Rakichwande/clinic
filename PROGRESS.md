@@ -52,9 +52,9 @@
 
 ## Phase 7: release
 - [ ] Local server setup guide with automatic start
-- [ ] Daily backup to an external drive
+- [x] Daily backup to an external drive
 - [ ] Test a restore on a second machine
-- [ ] Sample data and short staff guides
+- [x] Sample data and short staff guides
 - [ ] Pilot beside paper and list problems
 
 ## Decisions and notes
