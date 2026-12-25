@@ -15,7 +15,6 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
-use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
@@ -41,7 +40,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('queue', [QueueController::class, 'index'])->name('queue.index');
     Route::post('queue/visits/{visit}/triage-room', [QueueController::class, 'assign'])
         ->name('queue.triage-room.store');
-    Route::post('rooms/sign-in', [RoomController::class, 'store'])->name('rooms.sign-in');
     Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
     Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])
         ->name('visits.vitals.store');

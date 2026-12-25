@@ -34,12 +34,10 @@ type PaginatedQueue = {
 export default function ConsultationsIndex({
     openVisits,
     queueEntries,
-    isSignedInToConsultationRoom,
     canRecordConsultation,
 }: {
     openVisits: { visit_id: string; name: string; patient_number: string }[];
     queueEntries: PaginatedQueue;
-    isSignedInToConsultationRoom: boolean;
     canRecordConsultation: boolean;
 }) {
     return (
@@ -61,16 +59,7 @@ export default function ConsultationsIndex({
                     </Button>
                 </div>
 
-                {!isSignedInToConsultationRoom ? (
-                    <Card>
-                        <CardContent className="py-10 text-center">
-                            <p className="font-medium">
-                                Sign in to a consultation room using the Room
-                                button in the header to view its patients.
-                            </p>
-                        </CardContent>
-                    </Card>
-                ) : queueEntries.data.length === 0 ? (
+                {queueEntries.data.length === 0 ? (
                     <Card>
                         <CardContent className="py-10 text-center">
                             <p className="font-medium">

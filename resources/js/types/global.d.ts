@@ -1,5 +1,4 @@
 import type { Auth } from '@/types/auth';
-import type { RoomSummary } from '@/types/room';
 
 declare module 'react' {
     interface InputHTMLAttributes<T> {
@@ -12,8 +11,6 @@ declare module '@inertiajs/core' {
         sharedPageProps: {
             name: string;
             auth: Auth;
-            rooms: RoomSummary[];
-            currentRoom: RoomSummary | null;
             sidebarOpen: boolean;
             [key: string]: unknown;
         };

@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Locks an open visit that is in the signed-in consultation room.
+ * Locks an open visit that is in a consultation room.
  * Call inside a database transaction.
  */
 class LockConsultationVisit
@@ -18,7 +18,6 @@ class LockConsultationVisit
     public function handle(User $actor, Visit $visit, Request $request): Visit
     {
         $branchId = $request->session()->get('branch_id');
-        $roomId = $request->session()->get('room_id');
 
         abort_unless(is_string($branchId), 403);
 
@@ -29,24 +28,21 @@ class LockConsultationVisit
             ->lockForUpdate()
             ->firstOrFail();
 
-        $inMyRoom = is_string($roomId)
-            && Room::withoutGlobalScopes()
+        $inConsultationRoom = QueueEntry::withoutGlobalScopes()
+            ->where('facility_id', $actor->facility_id)
+            ->where('visit_id', $locked->id)
+            ->whereIn('room_id', Room::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
                 ->where('type', 'consultation')
                 ->where('is_active', true)
-                ->whereKey($roomId)
-                ->exists()
-            && QueueEntry::withoutGlobalScopes()
-                ->where('facility_id', $actor->facility_id)
-                ->where('visit_id', $locked->id)
-                ->where('room_id', $roomId)
-                ->whereIn('status', ['triaged', 'consulted'])
-                ->exists();
+                ->select('id'))
+            ->whereIn('status', ['triaged', 'consulted'])
+            ->exists();
 
-        if ($locked->status !== 'open' || ! $inMyRoom) {
+        if ($locked->status !== 'open' || ! $inConsultationRoom) {
             throw ValidationException::withMessages([
-                'body' => 'This patient is not open in your consultation room.',
+                'body' => 'This patient is not open in a consultation room.',
             ]);
         }
 

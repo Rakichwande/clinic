@@ -6,10 +6,9 @@ use App\Actions\Pharmacy\BilledForDispensing;
 use App\Actions\Pharmacy\Dispense;
 use App\Actions\Prescriptions\BuyOutside;
 use App\Actions\Queue\HandOver;
-use App\Actions\Queue\SignedInRoom;
+use App\Actions\Queue\StationRooms;
 use App\Actions\Visits\CloseVisit;
 use App\Models\Prescription;
-use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\Visit;
 use Illuminate\Http\RedirectResponse;
@@ -20,7 +19,7 @@ use Inertia\Inertia;
 
 class HandOverController extends Controller
 {
-    public function __construct(private SignedInRoom $signedInRoom, private HandOver $handOver) {}
+    public function __construct(private StationRooms $stations, private HandOver $handOver) {}
 
     public function toBilling(Request $request, Visit $visit): RedirectResponse
     {
@@ -49,7 +48,6 @@ class HandOverController extends Controller
     public function dispense(Request $request, Visit $visit, string $prescription, Dispense $dispense): RedirectResponse
     {
         $room = $this->room($request, $visit, 'pharmacy', 'pharmacy.dispense');
-        abort_unless(QueueEntry::query()->where('visit_id', $visit->id)->where('room_id', $room->id)->exists(), 404);
         $dispense->handle(
             $request->user(),
             Prescription::query()->where('visit_id', $visit->id)->whereKey($prescription)->firstOrFail(),
@@ -86,8 +84,8 @@ class HandOverController extends Controller
     public function sendBack(Request $request, Visit $visit): RedirectResponse
     {
         $data = $request->validate(['to' => ['required', 'in:billing,consultation'], 'note' => ['required', 'string', 'max:1000']]);
-        $pharmacy = $this->signedInRoom->ofType($request, 'pharmacy');
-        [$type, $permission] = $pharmacy !== null ? ['pharmacy', 'pharmacy.dispense'] : ['billing', 'billing.create_invoice'];
+        $atPharmacy = $this->stations->holding($request, $visit, 'pharmacy') !== null;
+        [$type, $permission] = $atPharmacy ? ['pharmacy', 'pharmacy.dispense'] : ['billing', 'billing.create_invoice'];
         $room = $this->room($request, $visit, $type, $permission);
         abort_if($type === $data['to'], 422);
         $this->handOver->handle($request->user(), $visit, $room->id, $data['to'], $data['note'], $request);
@@ -97,9 +95,8 @@ class HandOverController extends Controller
 
     public function close(Request $request, Visit $visit, CloseVisit $close): RedirectResponse
     {
-        $type = $this->signedInRoom->ofType($request, 'billing') !== null ? 'billing' : 'consultation';
+        $type = $this->stations->holding($request, $visit, 'billing') !== null ? 'billing' : 'consultation';
         $room = $this->room($request, $visit, $type, $type === 'billing' ? 'billing.create_invoice' : 'consultations.record');
-        abort_unless(QueueEntry::query()->where('visit_id', $visit->id)->where('room_id', $room->id)->exists(), 404);
         $close->handle($request->user(), $visit, $request);
 
         return $this->done('Visit closed.', $type === 'billing' ? 'billing.index' : 'consultations.index');
@@ -123,8 +120,8 @@ class HandOverController extends Controller
     {
         abort_unless($request->user()->is_active && $request->user()->hasPermissionTo($permission), 403);
         abort_unless($visit->branch_id === $request->session()->get('branch_id'), 404);
-        $room = $this->signedInRoom->ofType($request, $type);
-        abort_if($room === null, 403, "Sign in to a {$type} room first.");
+        $room = $this->stations->holding($request, $visit, $type);
+        abort_if($room === null, 404, "This patient is not waiting at {$type}.");
 
         return $room;
     }

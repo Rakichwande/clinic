@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Queue\MoveToRoom;
+use App\Actions\Queue\StationRooms;
 use App\Actions\Triage\RecordProcedure;
 use App\Actions\Triage\RecordVitals;
 use App\Http\Requests\MoveToRoomRequest;
@@ -22,7 +23,7 @@ use Inertia\Response;
 
 class TriageController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, StationRooms $stations): Response
     {
         $this->authorize('triage.view');
 
@@ -31,29 +32,11 @@ class TriageController extends Controller
         abort_unless(is_string($branchId), 403);
 
         $facilityId = $request->user()->facility_id;
-        $roomId = $request->session()->get('room_id');
-        $triageRoom = is_string($roomId)
-            ? Room::query()
-                ->where('facility_id', $facilityId)
-                ->where('branch_id', $branchId)
-                ->where('type', 'triage')
-                ->where('is_active', true)
-                ->whereKey($roomId)
-                ->first()
-            : null;
-
-        $queueQuery = QueueEntry::query()
+        $queueEntries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
-            ->whereIn('status', ['waiting', 'triaged']);
-
-        if ($triageRoom === null) {
-            $queueQuery->whereRaw('1 = 0');
-        } else {
-            $queueQuery->where('room_id', $triageRoom->id);
-        }
-
-        $queueEntries = $queueQuery
+            ->whereIn('status', ['waiting', 'triaged'])
+            ->whereIn('room_id', $stations->ids($request, 'triage'))
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,surname,other_names,date_of_birth,age_years,age_estimated,sex,address,town,occupation',
                 'visit:id,facility_id,branch_id,patient_id,payer_id,emergency',
@@ -121,7 +104,6 @@ class TriageController extends Controller
 
         return Inertia::render('triage/index', [
             'queueEntries' => $queueEntries,
-            'isSignedInToTriageRoom' => $triageRoom !== null,
             'consultationRooms' => $consultationRooms,
             'procedureServices' => Service::query()
                 ->where('facility_id', $facilityId)

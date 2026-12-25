@@ -48,28 +48,16 @@ class RecordConsultation
                 ]);
             }
 
-            $roomId = $request->session()->get('room_id');
-            $consultationRoom = is_string($roomId)
-                ? Room::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->where('branch_id', $branchId)
-                    ->where('type', 'consultation')
-                    ->where('is_active', true)
-                    ->whereKey($roomId)
-                    ->first()
-                : null;
-
-            if ($consultationRoom === null) {
-                throw ValidationException::withMessages([
-                    'visit' => 'Sign in to an active consultation room before recording a consultation.',
-                ]);
-            }
-
             $queueEntry = QueueEntry::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
                 ->where('visit_id', $lockedVisit->id)
-                ->where('room_id', $consultationRoom->id)
+                ->whereIn('room_id', Room::withoutGlobalScopes()
+                    ->where('facility_id', $actor->facility_id)
+                    ->where('branch_id', $branchId)
+                    ->where('type', 'consultation')
+                    ->where('is_active', true)
+                    ->select('id'))
                 ->where('status', 'triaged')
                 ->lockForUpdate()
                 ->first();
