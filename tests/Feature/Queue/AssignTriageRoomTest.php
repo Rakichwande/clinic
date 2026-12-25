@@ -56,18 +56,17 @@ function entryFor(Visit $visit): QueueEntry
     return QueueEntry::withoutGlobalScopes()->where('visit_id', $visit->id)->firstOrFail();
 }
 
-it('lets an insured patient be assigned a room that alone sees them', function () {
+it('shows an insured patient on the triage page once assigned a room', function () {
     $visit = checkInWithoutRoom($this, 'DEMO-0021', 'DEMO-INSURER');
-    $sees = fn (string $room): bool => collect(assignAs($this, 'demo.nurse', $room)
+    $listed = fn (): bool => collect(assignAs($this, 'demo.nurse')
         ->get(route('triage.index'))->viewData('page')['props']['queueEntries']['data'])
         ->contains(fn (array $row): bool => $row['visit']['id'] === $visit->id);
 
-    expect($sees('Triage Room 2'))->toBeFalse();
+    expect($listed())->toBeFalse();
 
     sendToRoom($this, $visit)->assertSessionHasNoErrors();
 
-    expect($sees('Triage Room 2'))->toBeTrue()
-        ->and($sees('Triage'))->toBeFalse();
+    expect($listed())->toBeTrue();
 });
 
 it('blocks a cash patient until the fee is paid, then allows assignment', function () {

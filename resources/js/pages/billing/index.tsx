@@ -2,7 +2,6 @@ import HandOverController from '@/actions/App/Http/Controllers/HandOverControlle
 import { HandOverPanel } from '@/components/handover-panel';
 import type { HandOverPatient } from '@/components/handover-panel';
 import { VoidButton } from '@/components/void-button';
-import { RoomNotice } from '@/components/room-notice';
 import { Form, Head, Link, router } from '@inertiajs/react';
 import BillingController from '@/actions/App/Http/Controllers/BillingController';
 import InputError from '@/components/input-error';
@@ -171,13 +170,11 @@ export default function BillingIndex({
     recentShifts,
     canOpenCashShift,
     canCloseCashShift,
-    isSignedInToBillingRoom,
     canVoid,
     patients,
 }: {
     patients: HandOverPatient[];
     canVoid: boolean;
-    isSignedInToBillingRoom: boolean;
     branchName: string;
     pendingVisits: Paginated<PendingVisit>;
     invoices: Paginated<Invoice>;
@@ -201,10 +198,7 @@ export default function BillingIndex({
                     </p>
                 </header>
 
-                {!isSignedInToBillingRoom && <RoomNotice type="billing" />}
-                {isSignedInToBillingRoom && (
-                    <HandOverPanel patients={patients} place="billing" />
-                )}
+                <HandOverPanel patients={patients} place="billing" />
 
                 <section className="grid gap-4">
                     <div>

@@ -29,23 +29,6 @@ class RecordVitals
         Request $request,
     ): Vital {
         return DB::transaction(function () use ($actor, $visit, $branchId, $data, $request): Vital {
-            $roomId = $request->session()->get('room_id');
-            $triageRoom = is_string($roomId)
-                ? Room::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->where('branch_id', $branchId)
-                    ->where('type', 'triage')
-                    ->where('is_active', true)
-                    ->whereKey($roomId)
-                    ->first()
-                : null;
-
-            if ($triageRoom === null) {
-                throw ValidationException::withMessages([
-                    'visit' => 'Sign in to an active triage room before recording vitals.',
-                ]);
-            }
-
             $lockedVisit = Visit::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('branch_id', $branchId)
@@ -73,9 +56,17 @@ class RecordVitals
                 ]);
             }
 
-            if ($queueEntry->room_id !== $triageRoom->id) {
+            $triageRoom = Room::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('type', 'triage')
+                ->where('is_active', true)
+                ->whereKey($queueEntry->room_id)
+                ->first();
+
+            if ($triageRoom === null) {
                 throw ValidationException::withMessages([
-                    'visit' => 'Only patients in your signed-in triage room can have vitals recorded.',
+                    'visit' => 'This patient is not in an active triage room.',
                 ]);
             }
 

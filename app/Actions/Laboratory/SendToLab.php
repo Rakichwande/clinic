@@ -23,7 +23,7 @@ class SendToLab
     public function handle(User $actor, Visit $visit, string $branchId, Request $request): string
     {
         return DB::transaction(function () use ($actor, $visit, $branchId, $request): string {
-            // Confirms the visit is open and the patient is in the doctor's signed-in room.
+            // Confirms the visit is open and the patient is in a consultation room.
             $lockedVisit = $this->lockConsultationVisit->handle($actor, $visit, $request);
 
             $hasLab = Room::withoutGlobalScopes()

@@ -120,11 +120,11 @@ it('bills a triage procedure at the insurer price', function () {
         ->status->toBe('pending');
 });
 
-it('rejects a procedure from a room the patient is not in', function () {
-    $visit = journeyCheckIn($this, 'DEMO-0021', 'DEMO-INSURER');
+it('rejects a procedure for a patient who is not in a triage room', function () {
+    $visit = journeyCheckIn($this, 'DEMO-0020', 'DEMO-CASH');
     $dressing = Service::withoutGlobalScopes()->where('code', 'DEMO-PROC-DRESS')->firstOrFail();
 
-    journeyAs($this, 'demo.nurse', 'Triage')
+    journeyAs($this, 'demo.nurse', 'Triage Room 2')
         ->post(route('visits.procedures.store', $visit), ['service_id' => $dressing->id, 'quantity' => 1])
         ->assertSessionHasErrors('service_id');
 });
@@ -139,5 +139,8 @@ it('flags abnormal adult vitals when demo ranges are loaded', function () {
     journeyAs($this, 'demo.nurse', 'Triage Room 2')->post(route('visits.vitals.store', $visit), ['temperature_c' => 39]);
 
     journeyAs($this, 'demo.nurse', 'Triage Room 2')->get(route('triage.index'))
-        ->assertInertia(fn ($page) => $page->where('queueEntries.data.0.latest_vitals.abnormal_flags', ['temperature_c']));
+        ->assertInertia(fn ($page) => $page->where(
+            'queueEntries.data',
+            fn ($rows): bool => collect($rows)->firstWhere('visit.id', $visit->id)['latest_vitals']['abnormal_flags'] === ['temperature_c'],
+        ));
 });
