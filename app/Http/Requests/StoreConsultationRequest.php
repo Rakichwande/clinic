@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreConsultationRequest extends FormRequest
 {
@@ -27,7 +28,7 @@ class StoreConsultationRequest extends FormRequest
             'diagnoses' => ['sometimes', 'array', 'max:10'],
             'diagnoses.*' => ['required', 'array:diagnosis,icd_code,type'],
             'diagnoses.*.diagnosis' => ['required', 'string', 'max:1000'],
-            'diagnoses.*.icd_code' => ['nullable', 'string', 'max:50'],
+            'diagnoses.*.icd_code' => ['nullable', 'string', Rule::exists('icd11_codes', 'code')],
             'diagnoses.*.type' => ['required', 'in:provisional,confirmed'],
         ];
     }

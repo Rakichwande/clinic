@@ -7,8 +7,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 
 export default function RegisterPatientForm({
+    insurers,
     onDone,
 }: {
+    insurers: { id: string; name: string }[];
     onDone: () => void;
 }) {
     return (
@@ -298,6 +300,36 @@ export default function RegisterPatientForm({
                                         <InputError message={errors.notes} />
                                     </div>
                                 </div>
+                            </fieldset>
+                            <fieldset className="grid gap-3 sm:grid-cols-2">
+                                <legend className="mb-2 font-medium">
+                                    Insurance (leave blank if paying cash)
+                                </legend>
+                                <select
+                                    name="payer_id"
+                                    aria-label="Insurer"
+                                    defaultValue=""
+                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                                >
+                                    <option value="">No insurer</option>
+                                    {insurers.map((insurer) => (
+                                        <option
+                                            key={insurer.id}
+                                            value={insurer.id}
+                                        >
+                                            {insurer.name}
+                                        </option>
+                                    ))}
+                                </select>
+                                <input
+                                    name="member_number"
+                                    aria-label="Member number"
+                                    placeholder="Member number"
+                                    maxLength={100}
+                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+                                />
+                                <InputError message={errors.payer_id} />
+                                <InputError message={errors.member_number} />
                             </fieldset>
                             <div className="flex justify-end">
                                 <Button

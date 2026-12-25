@@ -5,7 +5,9 @@ use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClinicalEntryController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\HandOverController;
+use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
@@ -71,6 +73,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.summary');
     Route::post('visits/{visit}/orders', [OrderController::class, 'store'])
         ->name('visits.orders.store');
+    Route::get('icd11', [DiagnosisController::class, 'search'])->name('icd11.search');
+    Route::post('visits/{visit}/diagnoses', [DiagnosisController::class, 'store'])->name('visits.diagnoses.store');
+    Route::post('visits/{visit}/order-and-send', [DiagnosisController::class, 'orderAndSend'])->name('visits.order-and-send');
     Route::post('visits/{visit}/send-to-lab', [OrderController::class, 'sendToLab'])
         ->name('visits.send-to-lab');
     Route::post('laboratory/visits/{visit}/tests', [LaboratoryController::class, 'addTests'])
@@ -108,6 +113,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('outside/{prescription}', 'buyOutside')->name('visits.outside');
         Route::post('finalize', 'finalize')->name('visits.finalize');
     });
+    Route::get('billing/invoices/{invoice}/print', InvoicePrintController::class)->name('billing.invoices.print');
     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
         ->name('billing.shifts.open');
     Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])

@@ -8,6 +8,7 @@ use App\Models\Charge;
 use App\Models\Facility;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
+use App\Models\Payer;
 use App\Models\Prescription;
 use App\Models\Service;
 use App\Models\User;
@@ -22,7 +23,7 @@ class CreateInvoice
     public function __construct(private RecordAuditEvent $recordAuditEvent, private StockAvailability $stock) {}
 
     /** @param  array<int, string>|null  $chargeIds  Only these lines; null bills everything. */
-    public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null): Invoice
+    public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null, ?string $claimId = null): Invoice
     {
         $currency = strtoupper(trim($currency));
 
@@ -32,7 +33,7 @@ class CreateInvoice
             ]);
         }
 
-        return DB::transaction(function () use ($actor, $visit, $currency, $request, $chargeIds): Invoice {
+        return DB::transaction(function () use ($actor, $visit, $currency, $request, $chargeIds, $claimId): Invoice {
             Facility::query()
                 ->whereKey($actor->facility_id)
                 ->lockForUpdate()
@@ -117,7 +118,18 @@ class CreateInvoice
                 $nextInvoiceNumber = (int) $matches[1] + 1;
             }
 
+            $insured = Payer::withoutGlobalScopes()->whereKey($lockedVisit->payer_id)->value('type') === 'sponsor';
+
+            if ($insured && blank($claimId)) {
+                throw ValidationException::withMessages([
+                    'claim_id' => 'Enter the claim ID the insurer gave.',
+                    'visit' => 'Enter the claim ID the insurer gave.',
+                ]);
+            }
+
             $invoice = Invoice::create([
+                'claim_id' => $insured ? trim((string) $claimId) : null,
+                'member_number' => $insured ? $lockedVisit->member_number : null,
                 'facility_id' => $actor->facility_id,
                 'branch_id' => $lockedVisit->branch_id,
                 'visit_id' => $lockedVisit->id,

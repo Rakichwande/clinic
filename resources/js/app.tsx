@@ -14,6 +14,7 @@ void createInertiaApp({
         switch (true) {
             case name === 'welcome':
             case name === 'prescriptions/print':
+            case name === 'billing/invoice-print':
             case name === 'billing/receipt':
             case name === 'consultations/summary':
                 return null;

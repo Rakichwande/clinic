@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input';
 import { Form, usePage } from '@inertiajs/react';
 import VisitController from '@/actions/App/Http/Controllers/VisitController';
 import InputError from '@/components/input-error';
@@ -112,6 +113,24 @@ export default function PatientResults({
                                                 message={errors.visit}
                                                 className="sm:col-span-2"
                                             />
+                                            <div className="grid gap-2">
+                                                <Label
+                                                    htmlFor={`member-${patient.id}`}
+                                                >
+                                                    Member number (insured)
+                                                </Label>
+                                                <Input
+                                                    id={`member-${patient.id}`}
+                                                    name="member_number"
+                                                    maxLength={100}
+                                                    placeholder="Blank uses the one on file"
+                                                />
+                                                <InputError
+                                                    message={
+                                                        errors.member_number
+                                                    }
+                                                />
+                                            </div>
                                             <div className="grid gap-2">
                                                 <Label
                                                     htmlFor={`payer-${patient.id}`}

@@ -4,6 +4,7 @@ use App\Models\Charge;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use App\Models\Order;
+use App\Models\Payer;
 use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\QueueEntry;
@@ -31,7 +32,11 @@ function medVisit(): Visit
 {
     $id = QueueEntry::withoutGlobalScopes()->where('status', 'consulted')->value('visit_id');
 
-    return Visit::withoutGlobalScopes()->findOrFail($id);
+    $visit = Visit::withoutGlobalScopes()->findOrFail($id);
+    // These tests take money at the cashier, so the visit is a cash one.
+    $visit->forceFill(['payer_id' => Payer::withoutGlobalScopes()->where('type', 'cash')->value('id')])->save();
+
+    return $visit;
 }
 
 function medPrescribe(object $test, Visit $visit, string $quantity = '2'): object

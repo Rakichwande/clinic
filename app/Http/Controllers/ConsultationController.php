@@ -15,6 +15,7 @@ use App\Models\Product;
 use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\Service;
+use App\Models\User;
 use App\Models\Visit;
 use App\Models\Vital;
 use Illuminate\Database\Eloquent\Builder;
@@ -84,6 +85,20 @@ class ConsultationController extends Controller
 
         return Inertia::render('consultations/index', [
             'queueEntries' => $queueEntries,
+            // Finished but not closed: kept reachable so tests, medicines or diagnoses can still be added.
+            'openVisits' => $consultationRoom === null ? [] : QueueEntry::query()
+                ->where('branch_id', $branchId)
+                ->where('room_id', $consultationRoom->id)
+                ->where('status', 'consulted')
+                ->whereNotIn('id', QueueEntry::query()->awaitingDoctor()->select('id'))
+                ->with('patient:id,facility_id,branch_id,patient_number,name')
+                ->orderBy('queued_at')
+                ->get()
+                ->map(fn (QueueEntry $entry): array => [
+                    'visit_id' => $entry->visit_id,
+                    'name' => $entry->patient->name,
+                    'patient_number' => $entry->patient->patient_number,
+                ]),
             'isSignedInToConsultationRoom' => $consultationRoom !== null,
             'canRecordConsultation' => $request->user()->can('consultations.record'),
         ]);
@@ -311,8 +326,23 @@ class ConsultationController extends Controller
                 && $request->user()->can('consultations.record', $visit),
             'canOrderTests' => $queueEntry->status === 'consulted'
                 && $request->user()->can('orders.create', $visit),
-            'laboratoryServices' => $queueEntry->status === 'consulted'
-                && $request->user()->can('orders.create', $visit)
+            'diagnosisHistory' => Diagnosis::query()
+                ->where('visit_id', $visit->id)
+                ->orderBy('recorded_at')
+                ->get()
+                ->map(fn (Diagnosis $diagnosis): array => [
+                    'id' => $diagnosis->id,
+                    'diagnosis' => $diagnosis->diagnosis,
+                    'icd_code' => $diagnosis->icd_code,
+                    'type' => $diagnosis->type,
+                    'by' => User::query()->whereKey($diagnosis->recorded_by)->value('name'),
+                    'at' => $diagnosis->recorded_at->toIso8601String(),
+                ]),
+            'canAddDiagnosis' => $queueEntry->status === 'consulted'
+                && $request->user()->can('consultations.record', $visit),
+            'canOrderAndSend' => $queueEntry->return_room_id === null
+                && $request->user()->can('orders.create', $visit),
+            'laboratoryServices' => $request->user()->can('orders.create', $visit)
                 ? Service::query()
                     ->where('facility_id', $request->user()->facility_id)
                     ->where('category', 'laboratory')

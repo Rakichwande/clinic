@@ -78,6 +78,7 @@ type Payment = {
 type Invoice = {
     id: string;
     invoice_number: string;
+    claim_id: string | null;
     currency: string;
     total_amount: string;
     paid_amount: string;
@@ -636,6 +637,24 @@ export default function BillingIndex({
                                                             processing,
                                                         }) => (
                                                             <>
+                                                                {visit.payer.type ===
+                                                                    'sponsor' && (
+                                                                    <>
+                                                                        <input
+                                                                            name="claim_id"
+                                                                            aria-label="Claim ID"
+                                                                            placeholder="Claim ID"
+                                                                            maxLength={100}
+                                                                            required
+                                                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                                        />
+                                                                        <InputError
+                                                                            message={
+                                                                                errors.claim_id
+                                                                            }
+                                                                        />
+                                                                    </>
+                                                                )}
                                                                 <input
                                                                     type="hidden"
                                                                     name="selecting"
@@ -734,10 +753,14 @@ export default function BillingIndex({
                                                         : 'secondary'
                                                 }
                                             >
-                                                {invoice.status.replace(
-                                                    '_',
-                                                    ' ',
-                                                )}
+                                                {invoice.payer.type ===
+                                                    'sponsor' &&
+                                                invoice.status !== 'void'
+                                                    ? 'Awaiting insurer'
+                                                    : invoice.status.replace(
+                                                          '_',
+                                                          ' ',
+                                                      )}
                                             </Badge>
                                         </div>
                                     </CardHeader>
@@ -889,7 +912,20 @@ export default function BillingIndex({
                                             </div>
                                         )}
 
+                                        {invoice.payer.type === 'sponsor' && (
+                                            <a
+                                                href={`/billing/invoices/${invoice.id}/print`}
+                                                className="text-sm underline underline-offset-4"
+                                            >
+                                                Print insurer invoice
+                                                {invoice.claim_id
+                                                    ? ` · Claim ${invoice.claim_id}`
+                                                    : ''}
+                                            </a>
+                                        )}
+
                                         {canTakePayments &&
+                                            invoice.payer.type !== 'sponsor' &&
                                             Number(invoice.balance) > 0 && (
                                                 <Form
                                                     {...BillingController.takePayment.form(
