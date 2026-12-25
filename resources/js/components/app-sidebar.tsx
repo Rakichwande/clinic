@@ -118,6 +118,15 @@ export function AppSidebar() {
                   },
               ]
             : []),
+        ...(auth.isAdmin
+            ? [
+                  {
+                      title: 'Branch access',
+                      href: '/branch-access',
+                      icon: Users,
+                  },
+              ]
+            : []),
     ];
 
     return (

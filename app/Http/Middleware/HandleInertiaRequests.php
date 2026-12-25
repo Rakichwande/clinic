@@ -97,6 +97,7 @@ class HandleInertiaRequests extends Middleware
                 'canViewQueue' => $request->user()?->can('queue.view') ?? false,
                 'canViewTriage' => $request->user()?->can('triage.view') ?? false,
                 'canViewConsultations' => $request->user()?->can('consultations.view') ?? false,
+                'isAdmin' => $request->user()?->isAdmin() ?? false,
                 'canViewUsers' => $request->user()?->can('users.view') ?? false,
                 'canViewLaboratory' => $request->user()?->can('laboratory.view') ?? false,
                 'canViewBilling' => $request->user()?->can('billing.view') ?? false,

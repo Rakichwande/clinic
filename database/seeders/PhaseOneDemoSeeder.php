@@ -92,7 +92,7 @@ class PhaseOneDemoSeeder extends Seeder
                 ['username' => 'demo.noview', 'name' => 'Demo No Access User', 'role' => 'No Access', 'active' => true],
                 ['username' => 'demo.inactive', 'name' => 'Inactive Demo User', 'role' => 'Admin', 'active' => false],
             ] as $user) {
-                User::query()->updateOrCreate(
+                $account = User::query()->updateOrCreate(
                     ['facility_id' => $facility->id, 'username' => $user['username']],
                     [
                         'role_id' => $roles[$user['role']]->id,
@@ -100,9 +100,22 @@ class PhaseOneDemoSeeder extends Seeder
                         'email' => $user['username'].'@example.test',
                         'password' => self::TEST_PASSWORD,
                         'is_active' => $user['active'],
+                        'all_branches' => $user['role'] === 'Admin',
                     ],
                 );
+
+                if ($user['role'] !== 'Admin') {
+                    $account->branches()->syncWithoutDetaching(
+                        Branch::withoutGlobalScope('facility')->where('facility_id', $facility->id)->where('code', 'MAIN')->pluck('id')->all(),
+                    );
+                }
             }
+
+            // A second branch with nobody restricted to it, to show access being refused.
+            Branch::withoutGlobalScope('facility')->updateOrCreate(
+                ['facility_id' => $facility->id, 'code' => 'EAST'],
+                ['name' => 'East Branch'],
+            );
 
             $otherFacility = Facility::query()->updateOrCreate(
                 ['code' => 'DEMO-SS-02'],
@@ -158,6 +171,7 @@ class PhaseOneDemoSeeder extends Seeder
                     'email' => 'other.admin@example.test',
                     'password' => self::TEST_PASSWORD,
                     'is_active' => true,
+                    'all_branches' => true,
                 ],
             );
         });

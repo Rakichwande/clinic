@@ -27,6 +27,13 @@ class CreateUser
                 'is_active' => $data['is_active'],
             ]);
 
+            // A new user starts in the creator's branch; an administrator widens it on Branch access.
+            $branchId = $request->session()->get('branch_id');
+
+            if (is_string($branchId)) {
+                $user->branches()->attach($branchId);
+            }
+
             $this->recordAuditEvent->handle($actor, 'users.created', $request, $user);
 
             return $user;
