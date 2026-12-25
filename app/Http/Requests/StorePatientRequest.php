@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StorePatientRequest extends FormRequest
 {
@@ -31,6 +32,7 @@ class StorePatientRequest extends FormRequest
             'next_of_kin_phone',
             'next_of_kin_relationship',
             'notes',
+            'member_number',
         ] as $field) {
             if (is_string($this->input($field))) {
                 $trimmedValues[$field] = trim($this->input($field));
@@ -74,6 +76,9 @@ class StorePatientRequest extends FormRequest
             'next_of_kin_phone' => ['nullable', 'string', 'max:50'],
             'next_of_kin_relationship' => ['nullable', 'string', 'max:100'],
             'notes' => ['nullable', 'string', 'max:2000'],
+            'payer_id' => ['nullable', 'required_with:member_number', 'uuid', Rule::exists('payers', 'id')
+                ->where('facility_id', $this->user()->facility_id)->where('type', 'sponsor')->where('is_active', true)],
+            'member_number' => ['nullable', 'required_with:payer_id', 'string', 'max:100'],
         ];
     }
 }

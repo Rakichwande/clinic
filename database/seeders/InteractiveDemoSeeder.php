@@ -20,6 +20,7 @@ use App\Models\Diagnosis;
 use App\Models\Facility;
 use App\Models\Invoice;
 use App\Models\Patient;
+use App\Models\PatientMembership;
 use App\Models\Payer;
 use App\Models\Price;
 use App\Models\Product;
@@ -80,10 +81,35 @@ class InteractiveDemoSeeder extends Seeder
             try {
                 $this->seedDemoRecords($facility, $branch, $actor);
                 $this->leaveWaitingPatientsUnassigned($branch);
+                $this->seedMemberships($facility);
             } finally {
                 Auth::logout();
             }
         });
+    }
+
+    /** Obviously invented insurance numbers for every demo patient. */
+    private function seedMemberships(Facility $facility): void
+    {
+        $insurers = Payer::withoutGlobalScopes()->where('facility_id', $facility->id)->where('type', 'sponsor')->get();
+
+        foreach (Patient::withoutGlobalScopes()->where('facility_id', $facility->id)->where('patient_number', 'like', 'DEMO-%')->get() as $patient) {
+            foreach ($insurers as $insurer) {
+                PatientMembership::withoutGlobalScopes()->firstOrCreate(
+                    ['facility_id' => $facility->id, 'patient_id' => $patient->id, 'payer_id' => $insurer->id],
+                    ['member_number' => 'DEMO-MBR-'.substr($patient->patient_number, -4)],
+                );
+            }
+
+            foreach (Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->whereIn('payer_id', $insurers->pluck('id'))->whereNull('member_number')->get() as $visit) {
+                $visit->update(['member_number' => 'DEMO-MBR-'.substr($patient->patient_number, -4)]);
+            }
+
+            foreach (Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->whereNotNull('member_number')->get() as $visit) {
+                Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->whereNotNull('claim_id')->whereNull('member_number')
+                    ->update(['member_number' => $visit->member_number]);
+            }
+        }
     }
 
     /** Patients not yet triaged wait on the queue for someone to send them. */
@@ -618,7 +644,7 @@ class InteractiveDemoSeeder extends Seeder
             ->where('facility_id', $branch->facility_id)
             ->where('username', 'demo.cashier')
             ->firstOrFail();
-        $this->createInvoice->handle($cashier, $visit, 'SSP', $this->demoRequest());
+        $this->createInvoice->handle($cashier, $visit, 'SSP', $this->demoRequest(), null, 'DEMO-CLAIM-'.substr($visit->id, -6));
         $invoice = Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->latest('issued_at')->firstOrFail();
 
         // Mobile money, so the demo does not depend on an open cash shift.

@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'branch_id',
     'visit_id',
     'payer_id',
+    'member_number',
+    'claim_id',
     'invoice_number',
     'currency',
     'total_amount',

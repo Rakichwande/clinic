@@ -6,6 +6,7 @@ use App\Actions\Audit\RecordAuditEvent;
 use App\Models\Branch;
 use App\Models\Facility;
 use App\Models\Patient;
+use App\Models\PatientMembership;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -86,6 +87,15 @@ class RegisterPatient
                 'next_of_kin_relationship' => $data['next_of_kin_relationship'] ?? null,
                 'notes' => $data['notes'] ?? null,
             ]);
+
+            if (filled($data['payer_id'] ?? null)) {
+                PatientMembership::create([
+                    'facility_id' => $actor->facility_id,
+                    'patient_id' => $patient->id,
+                    'payer_id' => $data['payer_id'],
+                    'member_number' => $data['member_number'],
+                ]);
+            }
 
             $this->recordAuditEvent->handle($actor, 'patients.registered', $request, $patient);
 

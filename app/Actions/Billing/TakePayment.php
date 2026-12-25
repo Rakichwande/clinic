@@ -85,6 +85,12 @@ class TakePayment
                 ->lockForUpdate()
                 ->firstOrFail();
 
+            if ($lockedInvoice->payer?->type === 'sponsor') {
+                throw ValidationException::withMessages([
+                    'amount' => 'This is an insurer invoice. It is not paid at the cashier.',
+                ]);
+            }
+
             $existingPayment = Payment::withoutGlobalScopes()
                 ->where('facility_id', $actor->facility_id)
                 ->where('idempotency_key', $idempotencyKey)

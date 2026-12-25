@@ -170,6 +170,7 @@ class BillingController extends Controller
                 return [
                     'id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
+                    'claim_id' => $invoice->claim_id,
                     'currency' => $invoice->currency,
                     'total_amount' => $invoice->total_amount,
                     'paid_amount' => BillingAmount::fromMinorUnits($paidMinorUnits),
@@ -251,6 +252,7 @@ class BillingController extends Controller
             (string) $request->validated('currency'),
             $request,
             $request->validated('charge_ids'),
+            $request->validated('claim_id'),
         );
 
         Inertia::flash('toast', [

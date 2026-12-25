@@ -59,7 +59,7 @@ function rxCharge(Prescription $line): Charge
 function rxBill(object $test, Visit $visit, array $lines, bool $pay): void
 {
     rx($test, 'demo.cashier', 'billing', $visit)->post(route('billing.invoices.store', $visit), [
-        'currency' => 'SSP', 'selecting' => '1', 'charge_ids' => array_map(fn ($line) => rxCharge($line)->id, $lines),
+        'currency' => 'SSP', 'claim_id' => 'CLM-TEST', 'selecting' => '1', 'charge_ids' => array_map(fn ($line) => rxCharge($line)->id, $lines),
     ])->assertSessionHasNoErrors();
 
     if ($pay) {

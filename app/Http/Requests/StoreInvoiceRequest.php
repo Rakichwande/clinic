@@ -27,6 +27,7 @@ class StoreInvoiceRequest extends FormRequest
             'selecting' => ['sometimes', 'boolean'],
             'charge_ids' => ['required_if:selecting,1', 'array', 'min:1'],
             'charge_ids.*' => ['uuid'],
+            'claim_id' => ['nullable', 'string', 'max:100'],
             'currency' => ['required', 'string', 'in:SSP,USD'],
         ];
     }
