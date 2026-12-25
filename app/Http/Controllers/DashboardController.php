@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Queue\StationRooms;
 use App\Models\InvoiceItem;
 use App\Models\Order;
 use App\Models\QueueEntry;
-use App\Models\Room;
 use App\Models\Visit;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
@@ -15,7 +15,7 @@ use Inertia\Response;
 
 class DashboardController extends Controller
 {
-    public function __invoke(Request $request): Response|RedirectResponse
+    public function __invoke(Request $request, StationRooms $stations): Response|RedirectResponse
     {
         $user = $request->user();
         $branchId = $request->session()->get('branch_id');
@@ -24,12 +24,6 @@ class DashboardController extends Controller
 
         $facilityId = $user->facility_id;
         $cards = [];
-        $currentRoom = Room::query()
-            ->where('facility_id', $facilityId)
-            ->where('branch_id', $branchId)
-            ->where('is_active', true)
-            ->where('id', $request->session()->get('room_id'))
-            ->first(['id', 'type']);
         $canViewStandaloneQueue = $user->can('queue.view')
             && ($user->can('patients.view')
                 || (! $user->can('triage.view') && ! $user->can('consultations.view')));
@@ -60,14 +54,12 @@ class DashboardController extends Controller
             $cards[] = [
                 'key' => 'triage',
                 'label' => 'Triage',
-                'count' => $currentRoom !== null && $currentRoom->type === 'triage'
-                    ? QueueEntry::query()
-                        ->where('facility_id', $facilityId)
-                        ->where('branch_id', $branchId)
-                        ->where('room_id', $currentRoom->id)
-                        ->whereIn('status', ['waiting', 'triaged'])
-                        ->count()
-                    : null,
+                'count' => QueueEntry::query()
+                    ->where('facility_id', $facilityId)
+                    ->where('branch_id', $branchId)
+                    ->whereIn('room_id', $stations->ids($request, 'triage'))
+                    ->whereIn('status', ['waiting', 'triaged'])
+                    ->count(),
                 'href' => route('triage.index'),
             ];
         }
@@ -76,14 +68,12 @@ class DashboardController extends Controller
             $cards[] = [
                 'key' => 'consultations',
                 'label' => 'Consultations',
-                'count' => $currentRoom !== null && $currentRoom->type === 'consultation'
-                    ? QueueEntry::query()
-                        ->where('facility_id', $facilityId)
-                        ->where('branch_id', $branchId)
-                        ->where('room_id', $currentRoom->id)
-                        ->awaitingDoctor()
-                        ->count()
-                    : null,
+                'count' => QueueEntry::query()
+                    ->where('facility_id', $facilityId)
+                    ->where('branch_id', $branchId)
+                    ->whereIn('room_id', $stations->ids($request, 'consultation'))
+                    ->awaitingDoctor()
+                    ->count(),
                 'href' => route('consultations.index'),
             ];
         }

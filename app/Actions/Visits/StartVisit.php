@@ -5,6 +5,8 @@ namespace App\Actions\Visits;
 use App\Actions\Audit\RecordAuditEvent;
 use App\Models\Branch;
 use App\Models\Patient;
+use App\Models\PatientMembership;
+use App\Models\Payer;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Http\Request;
@@ -34,11 +36,30 @@ class StartVisit
                 abort(404);
             }
 
+            $payer = filled($data['payer_id'] ?? null)
+                ? Payer::query()->where('facility_id', $actor->facility_id)->find($data['payer_id'])
+                : null;
+            $memberNumber = null;
+
+            if ($payer?->type === 'sponsor') {
+                $membership = PatientMembership::query()->firstOrNew([
+                    'facility_id' => $actor->facility_id,
+                    'patient_id' => $patient->id,
+                    'payer_id' => $payer->id,
+                ]);
+                $memberNumber = filled($data['member_number'] ?? null) ? $data['member_number'] : $membership->member_number;
+
+                if (filled($memberNumber)) {
+                    $membership->fill(['member_number' => $memberNumber])->save();
+                }
+            }
+
             $visit = Visit::create([
                 'facility_id' => $actor->facility_id,
                 'branch_id' => $branchId,
                 'patient_id' => $patient->id,
                 'payer_id' => $data['payer_id'] ?? null,
+                'member_number' => $memberNumber,
                 'status' => 'open',
                 'emergency' => $data['emergency'],
                 'started_at' => now(),

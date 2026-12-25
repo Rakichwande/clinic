@@ -1,3 +1,6 @@
+import { OrderAndSend } from '@/components/consultation/order-and-send';
+import type { DiagnosisRow } from '@/components/consultation/diagnoses-panel';
+import { DiagnosesPanel } from '@/components/consultation/diagnoses-panel';
 import HandOverController from '@/actions/App/Http/Controllers/HandOverController';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { useState } from 'react';
@@ -235,6 +238,9 @@ export default function ConsultationShow({
     laboratoryServices,
     canSendToLab,
     handover,
+    diagnosisHistory,
+    canAddDiagnosis,
+    canOrderAndSend,
     canPrescribe,
     availableProducts,
     prescriptions,
@@ -251,6 +257,9 @@ export default function ConsultationShow({
     laboratoryServices: LaboratoryService[];
     canSendToLab: boolean;
     handover: { canSend: boolean; note: string | null };
+    diagnosisHistory: DiagnosisRow[];
+    canAddDiagnosis: boolean;
+    canOrderAndSend: boolean;
     canPrescribe: boolean;
     availableProducts: AvailableProduct[];
     prescriptions: VisitPrescription[];
@@ -293,7 +302,11 @@ export default function ConsultationShow({
     const [handoverError, setHandoverError] = useState<string>();
 
     function handOver(url: string) {
-        router.post(url, {}, { onError: (errors) => setHandoverError(errors.visit) });
+        router.post(
+            url,
+            {},
+            { onError: (errors) => setHandoverError(errors.visit) },
+        );
     }
 
     function sendToLab() {
@@ -445,6 +458,18 @@ export default function ConsultationShow({
                     entries={clinicalEntries}
                     canEdit={canEditClinicalEntries}
                 />
+
+                <DiagnosesPanel
+                    visitId={visit.id}
+                    rows={diagnosisHistory}
+                    canAdd={canAddDiagnosis}
+                />
+                {canOrderAndSend && laboratoryServices.length > 0 && (
+                    <OrderAndSend
+                        visitId={visit.id}
+                        services={laboratoryServices}
+                    />
+                )}
 
                 <Card>
                     <CardHeader>
@@ -1026,25 +1051,25 @@ export default function ConsultationShow({
                                             {prescription.external &&
                                                 prescription.status !==
                                                     'cancelled' && (
-                                                <Button
-                                                    variant="outline"
-                                                    asChild
-                                                    className="print:hidden"
-                                                >
-                                                    <Link
-                                                        href={PrescriptionController.print.url(
-                                                            {
-                                                                visit: visit.id,
-                                                                prescription:
-                                                                    prescription.id,
-                                                            },
-                                                        )}
+                                                    <Button
+                                                        variant="outline"
+                                                        asChild
+                                                        className="print:hidden"
                                                     >
-                                                        Print external
-                                                        prescription
-                                                    </Link>
-                                                </Button>
-                                            )}
+                                                        <Link
+                                                            href={PrescriptionController.print.url(
+                                                                {
+                                                                    visit: visit.id,
+                                                                    prescription:
+                                                                        prescription.id,
+                                                                },
+                                                            )}
+                                                        >
+                                                            Print external
+                                                            prescription
+                                                        </Link>
+                                                    </Button>
+                                                )}
                                         </div>
                                     ))}
                                 </div>

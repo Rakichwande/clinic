@@ -6,21 +6,21 @@ use App\Actions\Pharmacy\BilledForDispensing;
 use App\Models\Prescription;
 use App\Models\QueueEntry;
 use App\Models\Room;
+use Illuminate\Database\Eloquent\Builder;
 
-/** Patients the doctor has finished with who are now at this cashier or pharmacy. */
+/** Patients the doctor has finished with who are now at a cashier or pharmacy. */
 class PatientsInRoom
 {
     public function __construct(private BilledForDispensing $billed) {}
 
-    /** @return array<int, array<string, mixed>> */
-    public function handle(?Room $room): array
+    /**
+     * @param  Builder<Room>  $roomIds
+     * @return array<int, array<string, mixed>>
+     */
+    public function handle(Builder $roomIds): array
     {
-        if ($room === null) {
-            return [];
-        }
-
         return QueueEntry::query()
-            ->where('room_id', $room->id)
+            ->whereIn('room_id', $roomIds)
             ->where('status', 'consulted')
             ->whereNull('return_room_id')
             ->with(['visit', 'patient:id,facility_id,branch_id,patient_number,name'])

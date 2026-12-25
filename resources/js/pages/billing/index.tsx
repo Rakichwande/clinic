@@ -2,7 +2,6 @@ import HandOverController from '@/actions/App/Http/Controllers/HandOverControlle
 import { HandOverPanel } from '@/components/handover-panel';
 import type { HandOverPatient } from '@/components/handover-panel';
 import { VoidButton } from '@/components/void-button';
-import { RoomNotice } from '@/components/room-notice';
 import { Form, Head, Link, router } from '@inertiajs/react';
 import BillingController from '@/actions/App/Http/Controllers/BillingController';
 import InputError from '@/components/input-error';
@@ -78,6 +77,7 @@ type Payment = {
 type Invoice = {
     id: string;
     invoice_number: string;
+    claim_id: string | null;
     currency: string;
     total_amount: string;
     paid_amount: string;
@@ -170,13 +170,11 @@ export default function BillingIndex({
     recentShifts,
     canOpenCashShift,
     canCloseCashShift,
-    isSignedInToBillingRoom,
     canVoid,
     patients,
 }: {
     patients: HandOverPatient[];
     canVoid: boolean;
-    isSignedInToBillingRoom: boolean;
     branchName: string;
     pendingVisits: Paginated<PendingVisit>;
     invoices: Paginated<Invoice>;
@@ -200,10 +198,7 @@ export default function BillingIndex({
                     </p>
                 </header>
 
-                {!isSignedInToBillingRoom && <RoomNotice type="billing" />}
-                {isSignedInToBillingRoom && (
-                    <HandOverPanel patients={patients} place="billing" />
-                )}
+                <HandOverPanel patients={patients} place="billing" />
 
                 <section className="grid gap-4">
                     <div>
@@ -636,6 +631,24 @@ export default function BillingIndex({
                                                             processing,
                                                         }) => (
                                                             <>
+                                                                {visit.payer.type ===
+                                                                    'sponsor' && (
+                                                                    <>
+                                                                        <input
+                                                                            name="claim_id"
+                                                                            aria-label="Claim ID"
+                                                                            placeholder="Claim ID"
+                                                                            maxLength={100}
+                                                                            required
+                                                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                                                                        />
+                                                                        <InputError
+                                                                            message={
+                                                                                errors.claim_id
+                                                                            }
+                                                                        />
+                                                                    </>
+                                                                )}
                                                                 <input
                                                                     type="hidden"
                                                                     name="selecting"
@@ -734,10 +747,14 @@ export default function BillingIndex({
                                                         : 'secondary'
                                                 }
                                             >
-                                                {invoice.status.replace(
-                                                    '_',
-                                                    ' ',
-                                                )}
+                                                {invoice.payer.type ===
+                                                    'sponsor' &&
+                                                invoice.status !== 'void'
+                                                    ? 'Awaiting insurer'
+                                                    : invoice.status.replace(
+                                                          '_',
+                                                          ' ',
+                                                      )}
                                             </Badge>
                                         </div>
                                     </CardHeader>
@@ -889,7 +906,20 @@ export default function BillingIndex({
                                             </div>
                                         )}
 
+                                        {invoice.payer.type === 'sponsor' && (
+                                            <a
+                                                href={`/billing/invoices/${invoice.id}/print`}
+                                                className="text-sm underline underline-offset-4"
+                                            >
+                                                Print insurer invoice
+                                                {invoice.claim_id
+                                                    ? ` · Claim ${invoice.claim_id}`
+                                                    : ''}
+                                            </a>
+                                        )}
+
                                         {canTakePayments &&
+                                            invoice.payer.type !== 'sponsor' &&
                                             Number(invoice.balance) > 0 && (
                                                 <Form
                                                     {...BillingController.takePayment.form(

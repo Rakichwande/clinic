@@ -34,25 +34,22 @@ class RecordProcedure
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $roomId = $request->session()->get('room_id');
-            $inMyTriageRoom = is_string($roomId)
-                && Room::withoutGlobalScopes()
+            $inTriageRoom = QueueEntry::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('visit_id', $lockedVisit->id)
+                ->whereIn('room_id', Room::withoutGlobalScopes()
                     ->where('facility_id', $actor->facility_id)
                     ->where('branch_id', $branchId)
                     ->where('type', 'triage')
-                    ->whereKey($roomId)
-                    ->exists()
-                && QueueEntry::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->where('visit_id', $lockedVisit->id)
-                    ->where('room_id', $roomId)
-                    ->whereIn('status', ['waiting', 'triaged'])
-                    ->lockForUpdate()
-                    ->exists();
+                    ->where('is_active', true)
+                    ->select('id'))
+                ->whereIn('status', ['waiting', 'triaged'])
+                ->lockForUpdate()
+                ->exists();
 
-            if (! $inMyTriageRoom) {
+            if (! $inTriageRoom) {
                 throw ValidationException::withMessages([
-                    'service_id' => 'This patient is not waiting in your signed-in triage room.',
+                    'service_id' => 'This patient is not waiting in a triage room.',
                 ]);
             }
 

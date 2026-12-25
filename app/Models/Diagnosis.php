@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
     'icd_code',
     'diagnosis',
     'type',
+    'recorded_by',
     'recorded_at',
 ])]
 class Diagnosis extends Model

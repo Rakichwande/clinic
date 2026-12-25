@@ -32,6 +32,7 @@ use Illuminate\Support\Carbon;
     'branch_id',
     'patient_id',
     'payer_id',
+    'member_number',
     'status',
     'emergency',
     'started_at',

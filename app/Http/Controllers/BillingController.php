@@ -11,7 +11,7 @@ use App\Actions\Billing\TakePayment;
 use App\Actions\Billing\VoidCharge;
 use App\Actions\Billing\VoidItem;
 use App\Actions\Queue\PatientsInRoom;
-use App\Actions\Queue\SignedInRoom;
+use App\Actions\Queue\StationRooms;
 use App\Http\Requests\CloseCashShiftRequest;
 use App\Http\Requests\OpenCashShiftRequest;
 use App\Http\Requests\StoreInvoiceRequest;
@@ -37,7 +37,7 @@ use RuntimeException;
 
 class BillingController extends Controller
 {
-    public function index(Request $request, SignedInRoom $signedInRoom, PatientsInRoom $patientsInRoom): Response
+    public function index(Request $request, StationRooms $stations, PatientsInRoom $patientsInRoom): Response
     {
         $this->authorize('billing.view');
 
@@ -67,21 +67,7 @@ class BillingController extends Controller
             ->limit(10)
             ->get();
 
-        $room = $signedInRoom->ofType($request, 'billing');
-
-        // Hide only patients queued at another cashier. Charges with no cashier queue stay visible.
-        $elsewhere = QueueEntry::query()
-            ->where('facility_id', $facilityId)
-            ->where('branch_id', $branchId)
-            ->whereHas('room', fn (Builder $query): Builder => $query
-                ->where('type', 'billing')
-                ->where('is_active', true)
-                ->whereKeyNot($room?->id))
-            ->select('visit_id');
-
         $pendingVisits = Visit::query()
-            ->when($room === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
-            ->whereNotIn('id', clone $elsewhere)
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereHas(
@@ -144,8 +130,6 @@ class BillingController extends Controller
             ]);
 
         $invoices = Invoice::query()
-            ->when($room === null, fn (Builder $query) => $query->whereRaw('1 = 0'))
-            ->whereNotIn('visit_id', clone $elsewhere)
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereIn('status', ['open', 'partially_paid', 'paid'])
@@ -170,6 +154,7 @@ class BillingController extends Controller
                 return [
                     'id' => $invoice->id,
                     'invoice_number' => $invoice->invoice_number,
+                    'claim_id' => $invoice->claim_id,
                     'currency' => $invoice->currency,
                     'total_amount' => $invoice->total_amount,
                     'paid_amount' => BillingAmount::fromMinorUnits($paidMinorUnits),
@@ -223,8 +208,7 @@ class BillingController extends Controller
 
         return Inertia::render('billing/index', [
             'branchName' => $branch->name,
-            'isSignedInToBillingRoom' => $room !== null,
-            'patients' => $patientsInRoom->handle($room),
+            'patients' => $patientsInRoom->handle($stations->ids($request, 'billing')),
             'pendingVisits' => $pendingVisits,
             'invoices' => $invoices,
             'canCreateInvoices' => $actor->can('billing.create_invoice'),
@@ -251,6 +235,7 @@ class BillingController extends Controller
             (string) $request->validated('currency'),
             $request,
             $request->validated('charge_ids'),
+            $request->validated('claim_id'),
         );
 
         Inertia::flash('toast', [

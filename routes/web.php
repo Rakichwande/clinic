@@ -1,18 +1,20 @@
 <?php
 
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\BranchAccessController;
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClinicalEntryController;
 use App\Http\Controllers\ConsultationController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DiagnosisController;
 use App\Http\Controllers\HandOverController;
+use App\Http\Controllers\InvoicePrintController;
 use App\Http\Controllers\LaboratoryController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
-use App\Http\Controllers\RoomController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
@@ -38,7 +40,6 @@ Route::middleware(['auth'])->group(function () {
     Route::get('queue', [QueueController::class, 'index'])->name('queue.index');
     Route::post('queue/visits/{visit}/triage-room', [QueueController::class, 'assign'])
         ->name('queue.triage-room.store');
-    Route::post('rooms/sign-in', [RoomController::class, 'store'])->name('rooms.sign-in');
     Route::get('triage', [TriageController::class, 'index'])->name('triage.index');
     Route::post('visits/{visit}/vitals', [TriageController::class, 'store'])
         ->name('visits.vitals.store');
@@ -71,6 +72,9 @@ Route::middleware(['auth'])->group(function () {
         ->name('visits.summary');
     Route::post('visits/{visit}/orders', [OrderController::class, 'store'])
         ->name('visits.orders.store');
+    Route::get('icd11', [DiagnosisController::class, 'search'])->name('icd11.search');
+    Route::post('visits/{visit}/diagnoses', [DiagnosisController::class, 'store'])->name('visits.diagnoses.store');
+    Route::post('visits/{visit}/order-and-send', [DiagnosisController::class, 'orderAndSend'])->name('visits.order-and-send');
     Route::post('visits/{visit}/send-to-lab', [OrderController::class, 'sendToLab'])
         ->name('visits.send-to-lab');
     Route::post('laboratory/visits/{visit}/tests', [LaboratoryController::class, 'addTests'])
@@ -108,6 +112,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('outside/{prescription}', 'buyOutside')->name('visits.outside');
         Route::post('finalize', 'finalize')->name('visits.finalize');
     });
+    Route::get('billing/invoices/{invoice}/print', InvoicePrintController::class)->name('billing.invoices.print');
     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
         ->name('billing.shifts.open');
     Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])
@@ -115,6 +120,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
         ->name('billing.payments.receipt');
 
+    Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
+    Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');
     Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');

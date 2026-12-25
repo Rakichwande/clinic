@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\PatientMembership;
 use App\Models\Payer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -39,6 +40,7 @@ class StoreVisitRequest extends FormRequest
                     ->where('facility_id', $facilityId)
                     ->where('is_active', true),
             ],
+            'member_number' => ['nullable', 'string', 'max:100'],
             'emergency' => ['required', 'boolean'],
             'triage_room_id' => [
                 'nullable',
@@ -65,6 +67,16 @@ class StoreVisitRequest extends FormRequest
     {
         return [
             function (Validator $validator): void {
+                // Emergencies are never held up for paperwork.
+                if (! $this->boolean('emergency') && ! $this->filled('member_number') && $this->filled('payer_id')
+                    && Payer::query()->whereKey($this->input('payer_id'))->value('type') === 'sponsor'
+                    && ! PatientMembership::query()
+                        ->where('patient_id', $this->route('patient')->id)
+                        ->where('payer_id', $this->input('payer_id'))
+                        ->exists()) {
+                    $validator->errors()->add('member_number', 'Enter the insurance member number.');
+                }
+
                 // An emergency must never sit unassigned where triage cannot see it.
                 if ($this->boolean('emergency') && ! $this->filled('triage_room_id')) {
                     $validator->errors()->add('triage_room_id', 'Choose the triage room for an emergency.');

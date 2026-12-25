@@ -32,12 +32,12 @@ type PaginatedQueue = {
 };
 
 export default function ConsultationsIndex({
+    openVisits,
     queueEntries,
-    isSignedInToConsultationRoom,
     canRecordConsultation,
 }: {
+    openVisits: { visit_id: string; name: string; patient_number: string }[];
     queueEntries: PaginatedQueue;
-    isSignedInToConsultationRoom: boolean;
     canRecordConsultation: boolean;
 }) {
     return (
@@ -59,16 +59,7 @@ export default function ConsultationsIndex({
                     </Button>
                 </div>
 
-                {!isSignedInToConsultationRoom ? (
-                    <Card>
-                        <CardContent className="py-10 text-center">
-                            <p className="font-medium">
-                                Sign in to a consultation room using the Room
-                                button in the header to view its patients.
-                            </p>
-                        </CardContent>
-                    </Card>
-                ) : queueEntries.data.length === 0 ? (
+                {queueEntries.data.length === 0 ? (
                     <Card>
                         <CardContent className="py-10 text-center">
                             <p className="font-medium">
@@ -131,6 +122,25 @@ export default function ConsultationsIndex({
                             </Card>
                         ))}
                     </div>
+                )}
+
+                {openVisits.length > 0 && (
+                    <section className="grid gap-2">
+                        <h2 className="font-semibold">
+                            Seen, visit still open
+                        </h2>
+                        {openVisits.map((open) => (
+                            <Link
+                                key={open.visit_id}
+                                href={ConsultationController.show.url(
+                                    open.visit_id,
+                                )}
+                                className="text-sm underline underline-offset-4"
+                            >
+                                {open.name} · {open.patient_number}
+                            </Link>
+                        ))}
+                    </section>
                 )}
 
                 {queueEntries.links.length > 3 && (

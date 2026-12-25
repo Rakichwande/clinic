@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Consultations\RecordConsultation;
 use App\Actions\Pharmacy\StockAvailability;
+use App\Actions\Queue\StationRooms;
 use App\Actions\Visits\CreateChargeForVisit;
 use App\Http\Requests\StoreConsultationRequest;
 use App\Models\ClinicalEntry;
@@ -13,8 +14,8 @@ use App\Models\Order;
 use App\Models\Prescription;
 use App\Models\Product;
 use App\Models\QueueEntry;
-use App\Models\Room;
 use App\Models\Service;
+use App\Models\User;
 use App\Models\Visit;
 use App\Models\Vital;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,7 +27,7 @@ use Inertia\Response;
 
 class ConsultationController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, StationRooms $stations): Response
     {
         $this->authorize('consultations.view');
 
@@ -35,26 +36,11 @@ class ConsultationController extends Controller
         abort_unless(is_string($branchId), 403);
 
         $facilityId = $request->user()->facility_id;
-        $roomId = $request->session()->get('room_id');
-        $consultationRoom = is_string($roomId)
-            ? Room::query()
-                ->where('facility_id', $facilityId)
-                ->where('branch_id', $branchId)
-                ->where('type', 'consultation')
-                ->where('is_active', true)
-                ->whereKey($roomId)
-                ->first()
-            : null;
-
         $queueEntries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->awaitingDoctor()
-            ->when(
-                $consultationRoom !== null,
-                fn (Builder $query): Builder => $query->where('room_id', $consultationRoom->id),
-                fn (Builder $query): Builder => $query->whereRaw('1 = 0'),
-            )
+            ->whereIn('room_id', $stations->ids($request, 'consultation'))
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,age_years,date_of_birth,age_estimated',
                 'visit:id,facility_id,branch_id,patient_id,emergency,started_at',
@@ -84,12 +70,25 @@ class ConsultationController extends Controller
 
         return Inertia::render('consultations/index', [
             'queueEntries' => $queueEntries,
-            'isSignedInToConsultationRoom' => $consultationRoom !== null,
+            // Finished but not closed: kept reachable so tests, medicines or diagnoses can still be added.
+            'openVisits' => QueueEntry::query()
+                ->where('branch_id', $branchId)
+                ->whereIn('room_id', $stations->ids($request, 'consultation'))
+                ->where('status', 'consulted')
+                ->whereNotIn('id', QueueEntry::query()->awaitingDoctor()->select('id'))
+                ->with('patient:id,facility_id,branch_id,patient_number,name')
+                ->orderBy('queued_at')
+                ->get()
+                ->map(fn (QueueEntry $entry): array => [
+                    'visit_id' => $entry->visit_id,
+                    'name' => $entry->patient->name,
+                    'patient_number' => $entry->patient->patient_number,
+                ]),
             'canRecordConsultation' => $request->user()->can('consultations.record'),
         ]);
     }
 
-    public function show(Request $request, Visit $visit, CreateChargeForVisit $createCharge, StockAvailability $stock): Response
+    public function show(Request $request, Visit $visit, CreateChargeForVisit $createCharge, StockAvailability $stock, StationRooms $stations): Response
     {
         $this->authorize('consultations.view', $visit);
 
@@ -97,24 +96,11 @@ class ConsultationController extends Controller
 
         abort_unless(is_string($branchId), 403);
 
-        $roomId = $request->session()->get('room_id');
-        $consultationRoom = is_string($roomId)
-            ? Room::query()
-                ->where('facility_id', $request->user()->facility_id)
-                ->where('branch_id', $branchId)
-                ->where('type', 'consultation')
-                ->where('is_active', true)
-                ->whereKey($roomId)
-                ->first()
-            : null;
-
-        abort_if($consultationRoom === null, 403, 'Sign in to a consultation room to view this patient.');
-
         $queueEntry = QueueEntry::query()
             ->where('facility_id', $request->user()->facility_id)
             ->where('branch_id', $branchId)
             ->where('visit_id', $visit->id)
-            ->where('room_id', $consultationRoom->id)
+            ->whereIn('room_id', $stations->ids($request, 'consultation'))
             ->whereIn('status', ['triaged', 'consulted'])
             ->firstOrFail();
 
@@ -311,8 +297,23 @@ class ConsultationController extends Controller
                 && $request->user()->can('consultations.record', $visit),
             'canOrderTests' => $queueEntry->status === 'consulted'
                 && $request->user()->can('orders.create', $visit),
-            'laboratoryServices' => $queueEntry->status === 'consulted'
-                && $request->user()->can('orders.create', $visit)
+            'diagnosisHistory' => Diagnosis::query()
+                ->where('visit_id', $visit->id)
+                ->orderBy('recorded_at')
+                ->get()
+                ->map(fn (Diagnosis $diagnosis): array => [
+                    'id' => $diagnosis->id,
+                    'diagnosis' => $diagnosis->diagnosis,
+                    'icd_code' => $diagnosis->icd_code,
+                    'type' => $diagnosis->type,
+                    'by' => User::query()->whereKey($diagnosis->recorded_by)->value('name'),
+                    'at' => $diagnosis->recorded_at->toIso8601String(),
+                ]),
+            'canAddDiagnosis' => $queueEntry->status === 'consulted'
+                && $request->user()->can('consultations.record', $visit),
+            'canOrderAndSend' => $queueEntry->return_room_id === null
+                && $request->user()->can('orders.create', $visit),
+            'laboratoryServices' => $request->user()->can('orders.create', $visit)
                 ? Service::query()
                     ->where('facility_id', $request->user()->facility_id)
                     ->where('category', 'laboratory')

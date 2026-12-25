@@ -70,7 +70,7 @@ class VisitSummaryController extends Controller
                 ->map(fn (Consultation $consultation): array => [
                     ...$consultation->only(['examination', 'assessment', 'plan']),
                     'clinician' => $consultation->clinician?->name,
-                    'diagnoses' => $consultation->diagnoses->map->only(['diagnosis', 'type']),
+                    'diagnoses' => $consultation->diagnoses->map->only(['diagnosis', 'icd_code', 'type']),
                 ]),
             'results' => LabResult::query()
                 ->where('facility_id', $facilityId)

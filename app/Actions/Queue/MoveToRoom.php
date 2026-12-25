@@ -55,27 +55,18 @@ class MoveToRoom
                 ]);
             }
 
-            $roomId = $request->session()->get('room_id');
-            $triageRoom = is_string($roomId)
-                ? Room::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->where('branch_id', $branchId)
-                    ->where('type', 'triage')
-                    ->where('is_active', true)
-                    ->whereKey($roomId)
-                    ->lockForUpdate()
-                    ->first()
-                : null;
+            $triageRoom = Room::withoutGlobalScopes()
+                ->where('facility_id', $actor->facility_id)
+                ->where('branch_id', $branchId)
+                ->where('type', 'triage')
+                ->where('is_active', true)
+                ->whereKey($queueEntry->room_id)
+                ->lockForUpdate()
+                ->first();
 
             if ($triageRoom === null) {
                 throw ValidationException::withMessages([
-                    'visit' => 'Sign in to an active triage room before moving patients.',
-                ]);
-            }
-
-            if ($queueEntry->room_id !== $triageRoom->id) {
-                throw ValidationException::withMessages([
-                    'visit' => 'Only patients in your signed-in triage room can be moved.',
+                    'visit' => 'This patient is not in an active triage room.',
                 ]);
             }
 

@@ -10,7 +10,7 @@ use App\Actions\Laboratory\EnterResult;
 use App\Actions\Laboratory\ReturnToDoctor;
 use App\Actions\Laboratory\RouteLabPatient;
 use App\Actions\Laboratory\SubmitLabReport;
-use App\Actions\Queue\SignedInRoom;
+use App\Actions\Queue\StationRooms;
 use App\Http\Requests\ApproveLabResultsRequest;
 use App\Http\Requests\CollectSampleRequest;
 use App\Http\Requests\StoreLabResultRequest;
@@ -31,7 +31,7 @@ use Inertia\Response;
 
 class LaboratoryController extends Controller
 {
-    public function index(Request $request, SignedInRoom $signedInRoom, RouteLabPatient $routeLabPatient): Response
+    public function index(Request $request, StationRooms $stations, RouteLabPatient $routeLabPatient): Response
     {
         $this->authorize('laboratory.view');
 
@@ -44,24 +44,18 @@ class LaboratoryController extends Controller
             ->whereIn('status', ['ordered', 'sample_collected'])
             ->whereHas('service', fn (Builder $query): Builder => $query->where('category', 'laboratory'));
 
-        $room = $signedInRoom->ofType($request, 'laboratory');
-
-        // Patients in this room, plus tests ordered for someone not yet sent to any lab room.
+        // Patients in a lab room, plus tests ordered for someone not yet sent to any lab room.
         $entries = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereHas('visit', fn (Builder $query): Builder => $query->where('status', 'open'))
-            ->when(
-                $room === null,
-                fn (Builder $query) => $query->whereRaw('1 = 0'),
-                fn (Builder $query) => $query->where(fn (Builder $query) => $query
-                    ->where('room_id', $room->id)
-                    ->orWhere(fn (Builder $query) => $query
-                        ->whereDoesntHave('room', fn (Builder $query) => $query->where('type', 'laboratory'))
-                        ->whereIn('visit_id', $openLabOrder(Order::query()
-                            ->where('facility_id', $facilityId)
-                            ->where('branch_id', $branchId))->select('visit_id')))),
-            )
+            ->where(fn (Builder $query) => $query
+                ->whereIn('room_id', $stations->ids($request, 'laboratory'))
+                ->orWhere(fn (Builder $query) => $query
+                    ->whereDoesntHave('room', fn (Builder $query) => $query->where('type', 'laboratory'))
+                    ->whereIn('visit_id', $openLabOrder(Order::query()
+                        ->where('facility_id', $facilityId)
+                        ->where('branch_id', $branchId))->select('visit_id'))))
             ->with([
                 'patient:id,facility_id,patient_number,name,sex,date_of_birth,age_years',
                 'visit.payer:id,facility_id,name,type',
@@ -84,9 +78,8 @@ class LaboratoryController extends Controller
                 'name' => $entry->patient->name,
                 'patient_number' => $entry->patient->patient_number,
                 'emergency' => $entry->emergency,
-                'not_sent' => $entry->room_id !== $room?->id,
+                'not_sent' => $entry->room?->type !== 'laboratory',
             ])->values(),
-            'isSignedInToLabRoom' => $room !== null,
             'current' => $selected === null ? null : $this->serializeVisit($selected),
             'canAddTests' => $request->user()->can('orders.create'),
             'canCollectSamples' => $request->user()->can('laboratory.collect'),
