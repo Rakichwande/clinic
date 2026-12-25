@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class AuthenticateUser
 {
@@ -49,6 +50,13 @@ class AuthenticateUser
             ! Hash::check($request->string('password')->toString(), $user->password)
         ) {
             return null;
+        }
+
+        // Said only after the password is correct, so it reveals nothing to a stranger.
+        if (! $user->canAccessBranch($branch->getKey())) {
+            throw ValidationException::withMessages([
+                'branch_code' => 'You do not have access to this branch. Ask an administrator.',
+            ]);
         }
 
         $request->session()->put([

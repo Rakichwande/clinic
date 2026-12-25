@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -28,7 +29,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['facility_id', 'role_id', 'username', 'name', 'email', 'password', 'is_active'])]
+#[Fillable(['facility_id', 'role_id', 'username', 'name', 'email', 'password', 'is_active', 'all_branches'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail
 {
@@ -43,6 +44,21 @@ class User extends Authenticatable implements MustVerifyEmail
     public function role(): BelongsTo
     {
         return $this->belongsTo(Role::class);
+    }
+
+    /** @return BelongsToMany<Branch, $this> */
+    public function branches(): BelongsToMany
+    {
+        return $this->belongsToMany(Branch::class);
+    }
+
+    public function canAccessBranch(string $branchId): bool
+    {
+        $branches = $this->all_branches
+            ? Branch::withoutGlobalScope('facility')
+            : $this->branches()->withoutGlobalScope('facility');
+
+        return $branches->where('branches.facility_id', $this->facility_id)->where('branches.id', $branchId)->exists();
     }
 
     public function auditLogs(): HasMany
@@ -85,6 +101,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'is_active' => 'boolean',
+            'all_branches' => 'boolean',
         ];
     }
 }

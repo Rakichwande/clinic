@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\BranchAccessController;
 use App\Http\Controllers\ChargeController;
 use App\Http\Controllers\ClinicalEntryController;
 use App\Http\Controllers\ConsultationController;
@@ -121,6 +122,8 @@ Route::middleware(['auth'])->group(function () {
     Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
         ->name('billing.payments.receipt');
 
+    Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
+    Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
     Route::post('users', [UserController::class, 'store'])->name('users.store');
     Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
