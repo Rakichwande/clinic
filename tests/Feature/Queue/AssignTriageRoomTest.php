@@ -110,7 +110,7 @@ it('requires a room for emergencies and sorts them first on the queue', function
 it('refuses assignment without the queue.send permission', function () {
     $visit = checkInWithoutRoom($this, 'DEMO-0021', 'DEMO-INSURER');
 
-    assignAs($this, 'demo.nurse', 'Triage')->post(route('queue.triage-room.store', $visit), [
-        'room_id' => assignRoom($this->branch, 'Triage')->id,
+    assignAs($this, 'demo.nurse', 'Triage Room 1')->post(route('queue.triage-room.store', $visit), [
+        'room_id' => assignRoom($this->branch, 'Triage Room 1')->id,
     ])->assertForbidden();
 });

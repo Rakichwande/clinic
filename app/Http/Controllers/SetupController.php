@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Actions\Pharmacy\AdjustStock;
 use App\Actions\Pharmacy\ReceiveStock;
+use App\Actions\Setup\DeleteRoom;
 use App\Actions\Setup\SaveSetupRecord;
 use App\Actions\Setup\SetupLists;
 use App\Models\Batch;
+use App\Models\Room;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
@@ -27,6 +29,10 @@ class SetupController extends Controller
 
         return Inertia::render('setup/index', [
             'tab' => $tab,
+            'defaults' => (object) ($tab === 'rooms' ? array_filter([
+                'branch_id' => $request->session()->get('branch_id'),
+                'type' => $request->query('type'),
+            ]) : []),
             'tabs' => [...array_map(fn ($list) => $list['title'], $definitions), 'stock' => 'Stock'],
             'fields' => collect($fields)->map(fn (array $field, string $name) => [
                 'name' => $name, 'label' => $field['label'], 'type' => $field['type'],
@@ -68,9 +74,25 @@ class SetupController extends Controller
                 : $field['rules'];
         }
 
+        // Room names repeat across branches, but not inside one.
+        if ($list === 'rooms') {
+            $rules['name'][] = Rule::unique('rooms', 'name')
+                ->where('facility_id', $actor->facility_id)
+                ->where('branch_id', $id === null ? $request->input('branch_id') : $record->getAttribute('branch_id'))
+                ->ignore($id);
+        }
+
         $action->handle($actor, $list, $record, $request->validate($rules), $request);
 
         return $this->back($list, 'Saved.');
+    }
+
+    public function destroyRoom(Request $request, DeleteRoom $action, string $id): RedirectResponse
+    {
+        $actor = $this->admin($request);
+        $action->handle($actor, Room::withoutGlobalScopes()->where('facility_id', $actor->facility_id)->findOrFail($id), $request);
+
+        return $this->back('rooms', 'Room deleted.');
     }
 
     public function receive(Request $request, ReceiveStock $action): RedirectResponse

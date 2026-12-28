@@ -8,6 +8,7 @@ use App\Actions\Consultations\RecordConsultation;
 use App\Actions\Laboratory\AddLabTests;
 use App\Actions\Laboratory\SendToLab;
 use App\Actions\Pharmacy\ReceiveStock;
+use App\Actions\Queue\AssignTriageRoom;
 use App\Actions\Queue\MoveToRoom;
 use App\Actions\Queue\SendToQueue;
 use App\Actions\Triage\RecordVitals;
@@ -46,6 +47,7 @@ class InteractiveDemoSeeder extends Seeder
         private StartVisit $startVisit,
         private AddChargeToVisit $addChargeToVisit,
         private SendToQueue $sendToQueue,
+        private AssignTriageRoom $assignTriageRoom,
         private ReceiveStock $receiveStock,
         private RecordVitals $recordVitals,
         private MoveToRoom $moveToRoom,
@@ -62,7 +64,6 @@ class InteractiveDemoSeeder extends Seeder
 
         DB::transaction(function (): void {
             $this->call(PhaseOneDemoSeeder::class);
-            $this->call(RoomSeeder::class);
 
             $facility = Facility::query()
                 ->where('code', 'DEMO-SS-01')
@@ -80,7 +81,6 @@ class InteractiveDemoSeeder extends Seeder
 
             try {
                 $this->seedDemoRecords($facility, $branch, $actor);
-                $this->leaveWaitingPatientsUnassigned($branch);
                 $this->seedMemberships($facility);
             } finally {
                 Auth::logout();
@@ -110,19 +110,6 @@ class InteractiveDemoSeeder extends Seeder
                     ->update(['member_number' => $visit->member_number]);
             }
         }
-    }
-
-    /** Patients not yet triaged wait on the queue for someone to send them. */
-    private function leaveWaitingPatientsUnassigned(Branch $branch): void
-    {
-        $rooms = Room::withoutGlobalScopes()->where('branch_id', $branch->id);
-
-        QueueEntry::withoutGlobalScopes()
-            ->where('branch_id', $branch->id)
-            ->where('status', 'waiting')
-            ->where('emergency', false)
-            ->whereIn('room_id', (clone $rooms)->where('type', 'triage')->select('id'))
-            ->update(['room_id' => (clone $rooms)->where('type', 'reception')->orderBy('name')->value('id'), 'from_room_id' => null]);
     }
 
     private function ensureDemoDatabase(): void
@@ -257,6 +244,8 @@ class InteractiveDemoSeeder extends Seeder
             ],
             false,
         );
+        $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
+        $this->seedLabWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
         $this->seedQueueCase(
             $actor,
             $branch,
@@ -273,9 +262,6 @@ class InteractiveDemoSeeder extends Seeder
             ],
             true,
         );
-
-        $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
-        $this->seedLabWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
         $this->seedPharmacyStock($facility, $actor, $request);
         $this->seedNewPatients($branch, $actor);
     }
@@ -357,7 +343,7 @@ class InteractiveDemoSeeder extends Seeder
             $request = $this->demoRequest();
             $visit = $this->startVisit->handle($admin, $patient, $branch->id, ['payer_id' => $payer->id, 'emergency' => false], $request);
             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
+            $this->sendToQueue->handle($admin, $visit, $branch->id, $request);
             $this->walkThrough($branch, $visit, $nurse, $doctor, 'consulted', $number);
 
             $serviceIds = Service::withoutGlobalScopes()
@@ -511,7 +497,8 @@ class InteractiveDemoSeeder extends Seeder
             $request,
         );
 
-        $this->sendToQueue->handle($actor, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
+        // Only emergencies go straight into a room; everyone else waits on the queue.
+        $this->sendToQueue->handle($actor, $visit, $branch->id, $request, $isEmergency ? $this->room($branch, 'Triage Room 1')->id : null);
     }
 
     /**
@@ -530,12 +517,12 @@ class InteractiveDemoSeeder extends Seeder
 
         // number, surname, other names, sex, age, town, payer, emergency, stage, minutes in room
         $cases = [
-            ['DEMO-0004', 'Akol', 'Mary Achol', 'female', 27, 'Munuki', $sponsor, false, 'waiting', 25],
-            ['DEMO-0005', 'Lado', 'Peter Juma', 'male', 52, 'Kator', $cash, false, 'vitals', 18],
             ['DEMO-0006', 'Keji', 'Grace Poni', 'female', 6, 'Gudele', $cash, false, 'room1', 12],
             ['DEMO-0007', 'Majok', 'Simon Kuol', 'male', 61, 'Juba Town', $sponsor, true, 'room1', 4],
             ['DEMO-0008', 'Ayen', 'Rebecca Adut', 'female', 34, 'Munuki', $cash, false, 'room2', 9],
             ['DEMO-0009', 'Taban', 'John Lomoro', 'male', 40, 'Kator', $sponsor, false, 'consulted', 30],
+            ['DEMO-0005', 'Lado', 'Peter Juma', 'male', 52, 'Kator', $cash, false, 'vitals', 18],
+            ['DEMO-0004', 'Akol', 'Mary Achol', 'female', 27, 'Munuki', $sponsor, false, 'waiting', 25],
         ];
 
         foreach ($cases as [$number, $surname, $otherNames, $sex, $age, $town, $payer, $emergency, $stage, $minutes]) {
@@ -566,11 +553,9 @@ class InteractiveDemoSeeder extends Seeder
                 $request,
             );
             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
+            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? $this->freeTriageRoom($branch)?->id : null);
 
-            if ($stage !== 'waiting') {
-                $this->walkThrough($branch, $visit, $nurse, $doctor, $stage, $number);
-            }
+            $this->walkThrough($branch, $visit, $nurse, $doctor, $stage, $number);
 
             QueueEntry::withoutGlobalScopes()
                 ->where('facility_id', $admin->facility_id)
@@ -581,6 +566,8 @@ class InteractiveDemoSeeder extends Seeder
                 ]);
         }
     }
+
+    private const STAYS_IN = ['DEMO-0004' => 'Triage Room 1', 'DEMO-0005' => 'Triage Room 3'];
 
     /** Made-up readings per patient: temp, pulse, RR, systolic, diastolic, SpO2, weight, height, pain, note. */
     private const TRIAGE = [
@@ -596,7 +583,16 @@ class InteractiveDemoSeeder extends Seeder
     private function walkThrough(Branch $branch, Visit $visit, User $nurse, User $doctor, string $stage, string $number): void
     {
         $this->payConsultation($branch, $visit);
-        $triage = $this->demoRequest($this->room($branch, 'Triage'));
+
+        if (! $this->sendToTriage($branch, $visit, $number)) {
+            return;
+        }
+
+        if ($stage === 'waiting') {
+            return;
+        }
+
+        $triage = $this->demoRequest();
         [$temperature, $pulse, $respiratory, $systolic, $diastolic, $saturation, $weight, $height, $pain, $note] = self::TRIAGE[$number];
 
         $this->recordVitals->handle($nurse, $visit, $branch->id, [
@@ -626,6 +622,44 @@ class InteractiveDemoSeeder extends Seeder
                 'diagnoses' => [['diagnosis' => 'Suspected malaria (demo)', 'type' => 'provisional']],
             ], $this->demoRequest($room));
         }
+    }
+
+    /** Sends a patient from the queue into a free triage room, as the queue screen does. */
+    private function sendToTriage(Branch $branch, Visit $visit, string $number): bool
+    {
+        $current = QueueEntry::withoutGlobalScopes()->where('visit_id', $visit->id)->value('room_id');
+
+        // Emergencies are already in a room.
+        if (Room::withoutGlobalScopes()->whereKey($current)->value('type') === 'triage') {
+            return true;
+        }
+
+        // The two who stay in triage have set rooms, leaving Triage Room 2 free to try.
+        $room = $this->freeTriageRoom($branch, self::STAYS_IN[$number] ?? null);
+
+        if ($room === null) {
+            return false;
+        }
+
+        $this->assignTriageRoom->handle(Auth::user(), $visit, $branch->id, $room->id, $this->demoRequest(), 'Demo data.');
+
+        return true;
+    }
+
+    /** An active triage room with nobody in it, if any: the preferred one, else the first by name. */
+    private function freeTriageRoom(Branch $branch, ?string $preferred = null): ?Room
+    {
+        return Room::withoutGlobalScopes()
+            ->where('branch_id', $branch->id)
+            ->where('type', 'triage')
+            ->where('is_active', true)
+            ->whereNotIn('id', QueueEntry::withoutGlobalScopes()
+                ->whereIn('status', ['waiting', 'triaged'])
+                ->whereNotNull('room_id')
+                ->select('room_id'))
+            ->orderByRaw('name = ? desc', [$preferred])
+            ->orderBy('name')
+            ->first();
     }
 
     /** Settles a cash patient's consultation fee so they are released to triage. */

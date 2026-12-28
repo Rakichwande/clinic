@@ -32,16 +32,35 @@ class TriageController extends Controller
         abort_unless(is_string($branchId), 403);
 
         $facilityId = $request->user()->facility_id;
-        $queueEntries = QueueEntry::query()
+        $atTriage = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
-            ->whereIn('status', ['waiting', 'triaged'])
+            ->whereIn('status', ['waiting', 'triaged']);
+        $counts = (clone $atTriage)
             ->whereIn('room_id', $stations->ids($request, 'triage'))
+            ->selectRaw('room_id, count(*) as total')
+            ->groupBy('room_id')
+            ->pluck('total', 'room_id');
+        $rooms = Room::query()
+            ->whereIn('id', $stations->ids($request, 'triage'))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->map(fn (Room $room): array => [
+                'id' => $room->id,
+                'name' => $room->name,
+                'patients' => (int) ($counts[$room->id] ?? 0),
+            ]);
+        // An unknown or switched-off room falls back to showing all of them.
+        $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
+
+        $queueEntries = (clone $atTriage)
+            ->whereIn('room_id', $selectedRoomId === null ? $stations->ids($request, 'triage') : [$selectedRoomId])
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,surname,other_names,date_of_birth,age_years,age_estimated,sex,address,town,occupation',
                 'visit:id,facility_id,branch_id,patient_id,payer_id,emergency',
                 'visit.payer:id,facility_id,name',
                 'visit.latestVital:id,facility_id,visit_id,recorded_at,temperature_c,pulse_rate,respiratory_rate,systolic_bp,diastolic_bp,oxygen_saturation,weight_kg,height_cm,pain_score,notes,abnormal_flags',
+                'room:id,facility_id,name',
                 'fromRoom:id,facility_id,name',
             ])
             ->orderByDesc('emergency')
@@ -53,6 +72,7 @@ class TriageController extends Controller
                 'id' => $entry->id,
                 'emergency' => $entry->emergency,
                 'status' => $entry->status,
+                'room' => $entry->room?->name,
                 'queued_at' => $entry->queued_at->toIso8601String(),
                 'from_room' => $entry->fromRoom?->name,
                 'minutes_since_arrived' => $entry->arrived_at === null
@@ -104,6 +124,9 @@ class TriageController extends Controller
 
         return Inertia::render('triage/index', [
             'queueEntries' => $queueEntries,
+            'triageRooms' => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
             'consultationRooms' => $consultationRooms,
             'procedureServices' => Service::query()
                 ->where('facility_id', $facilityId)
@@ -189,7 +212,7 @@ class TriageController extends Controller
                 : 'Vitals recorded. Review flagged measurements: '.implode(', ', $vital->abnormal_flags).'.',
         ]);
 
-        return to_route('triage.index');
+        return back(fallback: route('triage.index'));
     }
 
     public function storeProcedure(
@@ -209,7 +232,7 @@ class TriageController extends Controller
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Procedure recorded and added to the bill.']);
 
-        return to_route('triage.index');
+        return back(fallback: route('triage.index'));
     }
 
     public function move(
@@ -234,6 +257,6 @@ class TriageController extends Controller
             'message' => 'Patient sent to the consultation room.',
         ]);
 
-        return to_route('triage.index');
+        return back(fallback: route('triage.index'));
     }
 }

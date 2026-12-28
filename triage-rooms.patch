@@ -1,0 +1,942 @@
+diff --git a/app/Actions/Setup/DeleteRoom.php b/app/Actions/Setup/DeleteRoom.php
+new file mode 100644
+index 0000000..57b47f1
+--- /dev/null
++++ b/app/Actions/Setup/DeleteRoom.php
+@@ -0,0 +1,45 @@
++<?php
++
++namespace App\Actions\Setup;
++
++use App\Actions\Audit\RecordAuditEvent;
++use App\Models\QueueEntry;
++use App\Models\Room;
++use App\Models\User;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++/** A room that patients have passed through stays on record; it can only be switched off. */
++class DeleteRoom
++{
++    private const COLUMNS = ['room_id', 'from_room_id', 'return_room_id', 'destination_room_id', 'doctor_room_id'];
++
++    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
++
++    public function handle(User $actor, Room $room, Request $request): void
++    {
++        DB::transaction(function () use ($actor, $room, $request): void {
++            $locked = Room::withoutGlobalScopes()->whereKey($room->getKey())->lockForUpdate()->firstOrFail();
++
++            $used = QueueEntry::withoutGlobalScopes()
++                ->where(function ($query) use ($locked): void {
++                    foreach (self::COLUMNS as $column) {
++                        $query->orWhere($column, $locked->id);
++                    }
++                })
++                ->exists();
++
++            if ($used) {
++                throw ValidationException::withMessages([
++                    'room' => "{$locked->name} has patient records, so it cannot be deleted. Edit it and untick Active instead.",
++                ]);
++            }
++
++            $this->recordAuditEvent->handle($actor, 'setup.room_deleted', $request, $locked, [
++                'name' => $locked->name, 'type' => $locked->type, 'branch_id' => $locked->branch_id,
++            ]);
++            $locked->delete();
++        });
++    }
++}
+diff --git a/app/Http/Controllers/SetupController.php b/app/Http/Controllers/SetupController.php
+index 77bf1fb..7299429 100644
+--- a/app/Http/Controllers/SetupController.php
++++ b/app/Http/Controllers/SetupController.php
+@@ -4,9 +4,11 @@
+ 
+ use App\Actions\Pharmacy\AdjustStock;
+ use App\Actions\Pharmacy\ReceiveStock;
++use App\Actions\Setup\DeleteRoom;
+ use App\Actions\Setup\SaveSetupRecord;
+ use App\Actions\Setup\SetupLists;
+ use App\Models\Batch;
++use App\Models\Room;
+ use App\Models\User;
+ use Illuminate\Database\Eloquent\Model;
+ use Illuminate\Http\RedirectResponse;
+@@ -27,6 +29,10 @@ public function index(Request $request, SetupLists $lists): Response
+ 
+         return Inertia::render('setup/index', [
+             'tab' => $tab,
++            'defaults' => (object) ($tab === 'rooms' ? array_filter([
++                'branch_id' => $request->session()->get('branch_id'),
++                'type' => $request->query('type'),
++            ]) : []),
+             'tabs' => [...array_map(fn ($list) => $list['title'], $definitions), 'stock' => 'Stock'],
+             'fields' => collect($fields)->map(fn (array $field, string $name) => [
+                 'name' => $name, 'label' => $field['label'], 'type' => $field['type'],
+@@ -68,11 +74,27 @@ public function save(Request $request, SetupLists $lists, SaveSetupRecord $actio
+                 : $field['rules'];
+         }
+ 
++        // Room names repeat across branches, but not inside one.
++        if ($list === 'rooms') {
++            $rules['name'][] = Rule::unique('rooms', 'name')
++                ->where('facility_id', $actor->facility_id)
++                ->where('branch_id', $id === null ? $request->input('branch_id') : $record->getAttribute('branch_id'))
++                ->ignore($id);
++        }
++
+         $action->handle($actor, $list, $record, $request->validate($rules), $request);
+ 
+         return $this->back($list, 'Saved.');
+     }
+ 
++    public function destroyRoom(Request $request, DeleteRoom $action, string $id): RedirectResponse
++    {
++        $actor = $this->admin($request);
++        $action->handle($actor, Room::withoutGlobalScopes()->where('facility_id', $actor->facility_id)->findOrFail($id), $request);
++
++        return $this->back('rooms', 'Room deleted.');
++    }
++
+     public function receive(Request $request, ReceiveStock $action): RedirectResponse
+     {
+         $action->handle($this->admin($request), array_map(
+diff --git a/app/Http/Controllers/TriageController.php b/app/Http/Controllers/TriageController.php
+index 2235038..d115dcd 100644
+--- a/app/Http/Controllers/TriageController.php
++++ b/app/Http/Controllers/TriageController.php
+@@ -32,16 +32,35 @@ public function index(Request $request, StationRooms $stations): Response
+         abort_unless(is_string($branchId), 403);
+ 
+         $facilityId = $request->user()->facility_id;
+-        $queueEntries = QueueEntry::query()
++        $atTriage = QueueEntry::query()
+             ->where('facility_id', $facilityId)
+             ->where('branch_id', $branchId)
+-            ->whereIn('status', ['waiting', 'triaged'])
++            ->whereIn('status', ['waiting', 'triaged']);
++        $counts = (clone $atTriage)
+             ->whereIn('room_id', $stations->ids($request, 'triage'))
++            ->selectRaw('room_id, count(*) as total')
++            ->groupBy('room_id')
++            ->pluck('total', 'room_id');
++        $rooms = Room::query()
++            ->whereIn('id', $stations->ids($request, 'triage'))
++            ->orderBy('name')
++            ->get(['id', 'name'])
++            ->map(fn (Room $room): array => [
++                'id' => $room->id,
++                'name' => $room->name,
++                'patients' => (int) ($counts[$room->id] ?? 0),
++            ]);
++        // An unknown or switched-off room falls back to showing all of them.
++        $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
++
++        $queueEntries = (clone $atTriage)
++            ->whereIn('room_id', $selectedRoomId === null ? $stations->ids($request, 'triage') : [$selectedRoomId])
+             ->with([
+                 'patient:id,facility_id,branch_id,patient_number,name,surname,other_names,date_of_birth,age_years,age_estimated,sex,address,town,occupation',
+                 'visit:id,facility_id,branch_id,patient_id,payer_id,emergency',
+                 'visit.payer:id,facility_id,name',
+                 'visit.latestVital:id,facility_id,visit_id,recorded_at,temperature_c,pulse_rate,respiratory_rate,systolic_bp,diastolic_bp,oxygen_saturation,weight_kg,height_cm,pain_score,notes,abnormal_flags',
++                'room:id,facility_id,name',
+                 'fromRoom:id,facility_id,name',
+             ])
+             ->orderByDesc('emergency')
+@@ -53,6 +72,7 @@ public function index(Request $request, StationRooms $stations): Response
+                 'id' => $entry->id,
+                 'emergency' => $entry->emergency,
+                 'status' => $entry->status,
++                'room' => $entry->room?->name,
+                 'queued_at' => $entry->queued_at->toIso8601String(),
+                 'from_room' => $entry->fromRoom?->name,
+                 'minutes_since_arrived' => $entry->arrived_at === null
+@@ -104,6 +124,9 @@ public function index(Request $request, StationRooms $stations): Response
+ 
+         return Inertia::render('triage/index', [
+             'queueEntries' => $queueEntries,
++            'triageRooms' => $rooms,
++            'selectedRoomId' => $selectedRoomId,
++            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
+             'consultationRooms' => $consultationRooms,
+             'procedureServices' => Service::query()
+                 ->where('facility_id', $facilityId)
+@@ -189,7 +212,7 @@ public function store(
+                 : 'Vitals recorded. Review flagged measurements: '.implode(', ', $vital->abnormal_flags).'.',
+         ]);
+ 
+-        return to_route('triage.index');
++        return back(fallback: route('triage.index'));
+     }
+ 
+     public function storeProcedure(
+@@ -209,7 +232,7 @@ public function storeProcedure(
+ 
+         Inertia::flash('toast', ['type' => 'success', 'message' => 'Procedure recorded and added to the bill.']);
+ 
+-        return to_route('triage.index');
++        return back(fallback: route('triage.index'));
+     }
+ 
+     public function move(
+@@ -234,6 +257,6 @@ public function move(
+             'message' => 'Patient sent to the consultation room.',
+         ]);
+ 
+-        return to_route('triage.index');
++        return back(fallback: route('triage.index'));
+     }
+ }
+diff --git a/database/seeders/InteractiveDemoSeeder.php b/database/seeders/InteractiveDemoSeeder.php
+index cc4db86..780e9c2 100644
+--- a/database/seeders/InteractiveDemoSeeder.php
++++ b/database/seeders/InteractiveDemoSeeder.php
+@@ -8,6 +8,7 @@
+ use App\Actions\Laboratory\AddLabTests;
+ use App\Actions\Laboratory\SendToLab;
+ use App\Actions\Pharmacy\ReceiveStock;
++use App\Actions\Queue\AssignTriageRoom;
+ use App\Actions\Queue\MoveToRoom;
+ use App\Actions\Queue\SendToQueue;
+ use App\Actions\Triage\RecordVitals;
+@@ -46,6 +47,7 @@ public function __construct(
+         private StartVisit $startVisit,
+         private AddChargeToVisit $addChargeToVisit,
+         private SendToQueue $sendToQueue,
++        private AssignTriageRoom $assignTriageRoom,
+         private ReceiveStock $receiveStock,
+         private RecordVitals $recordVitals,
+         private MoveToRoom $moveToRoom,
+@@ -62,7 +64,6 @@ public function run(): void
+ 
+         DB::transaction(function (): void {
+             $this->call(PhaseOneDemoSeeder::class);
+-            $this->call(RoomSeeder::class);
+ 
+             $facility = Facility::query()
+                 ->where('code', 'DEMO-SS-01')
+@@ -80,7 +81,6 @@ public function run(): void
+ 
+             try {
+                 $this->seedDemoRecords($facility, $branch, $actor);
+-                $this->leaveWaitingPatientsUnassigned($branch);
+                 $this->seedMemberships($facility);
+             } finally {
+                 Auth::logout();
+@@ -112,19 +112,6 @@ private function seedMemberships(Facility $facility): void
+         }
+     }
+ 
+-    /** Patients not yet triaged wait on the queue for someone to send them. */
+-    private function leaveWaitingPatientsUnassigned(Branch $branch): void
+-    {
+-        $rooms = Room::withoutGlobalScopes()->where('branch_id', $branch->id);
+-
+-        QueueEntry::withoutGlobalScopes()
+-            ->where('branch_id', $branch->id)
+-            ->where('status', 'waiting')
+-            ->where('emergency', false)
+-            ->whereIn('room_id', (clone $rooms)->where('type', 'triage')->select('id'))
+-            ->update(['room_id' => (clone $rooms)->where('type', 'reception')->orderBy('name')->value('id'), 'from_room_id' => null]);
+-    }
+-
+     private function ensureDemoDatabase(): void
+     {
+         if (! app()->environment(['local', 'testing'])) {
+@@ -257,6 +244,8 @@ private function seedDemoRecords(Facility $facility, Branch $branch, User $actor
+             ],
+             false,
+         );
++        $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
++        $this->seedLabWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
+         $this->seedQueueCase(
+             $actor,
+             $branch,
+@@ -273,9 +262,6 @@ private function seedDemoRecords(Facility $facility, Branch $branch, User $actor
+             ],
+             true,
+         );
+-
+-        $this->seedTriageWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
+-        $this->seedLabWalkthrough($branch, $actor, $cashPayer, $sponsorPayer, $consultationService);
+         $this->seedPharmacyStock($facility, $actor, $request);
+         $this->seedNewPatients($branch, $actor);
+     }
+@@ -357,7 +343,7 @@ private function seedLabWalkthrough(
+             $request = $this->demoRequest();
+             $visit = $this->startVisit->handle($admin, $patient, $branch->id, ['payer_id' => $payer->id, 'emergency' => false], $request);
+             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
+-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
++            $this->sendToQueue->handle($admin, $visit, $branch->id, $request);
+             $this->walkThrough($branch, $visit, $nurse, $doctor, 'consulted', $number);
+ 
+             $serviceIds = Service::withoutGlobalScopes()
+@@ -511,7 +497,8 @@ private function seedQueueCase(
+             $request,
+         );
+ 
+-        $this->sendToQueue->handle($actor, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
++        // Only emergencies go straight into a room; everyone else waits on the queue.
++        $this->sendToQueue->handle($actor, $visit, $branch->id, $request, $isEmergency ? $this->room($branch, 'Triage Room 1')->id : null);
+     }
+ 
+     /**
+@@ -530,12 +517,12 @@ private function seedTriageWalkthrough(
+ 
+         // number, surname, other names, sex, age, town, payer, emergency, stage, minutes in room
+         $cases = [
+-            ['DEMO-0004', 'Akol', 'Mary Achol', 'female', 27, 'Munuki', $sponsor, false, 'waiting', 25],
+-            ['DEMO-0005', 'Lado', 'Peter Juma', 'male', 52, 'Kator', $cash, false, 'vitals', 18],
+             ['DEMO-0006', 'Keji', 'Grace Poni', 'female', 6, 'Gudele', $cash, false, 'room1', 12],
+             ['DEMO-0007', 'Majok', 'Simon Kuol', 'male', 61, 'Juba Town', $sponsor, true, 'room1', 4],
+             ['DEMO-0008', 'Ayen', 'Rebecca Adut', 'female', 34, 'Munuki', $cash, false, 'room2', 9],
+             ['DEMO-0009', 'Taban', 'John Lomoro', 'male', 40, 'Kator', $sponsor, false, 'consulted', 30],
++            ['DEMO-0005', 'Lado', 'Peter Juma', 'male', 52, 'Kator', $cash, false, 'vitals', 18],
++            ['DEMO-0004', 'Akol', 'Mary Achol', 'female', 27, 'Munuki', $sponsor, false, 'waiting', 25],
+         ];
+ 
+         foreach ($cases as [$number, $surname, $otherNames, $sex, $age, $town, $payer, $emergency, $stage, $minutes]) {
+@@ -566,11 +553,9 @@ private function seedTriageWalkthrough(
+                 $request,
+             );
+             $this->addChargeToVisit->handle($admin, $visit, $consultationService->id, $request);
+-            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id'));
++            $this->sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? $this->freeTriageRoom($branch)?->id : null);
+ 
+-            if ($stage !== 'waiting') {
+-                $this->walkThrough($branch, $visit, $nurse, $doctor, $stage, $number);
+-            }
++            $this->walkThrough($branch, $visit, $nurse, $doctor, $stage, $number);
+ 
+             QueueEntry::withoutGlobalScopes()
+                 ->where('facility_id', $admin->facility_id)
+@@ -582,6 +567,8 @@ private function seedTriageWalkthrough(
+         }
+     }
+ 
++    private const STAYS_IN = ['DEMO-0004' => 'Triage Room 1', 'DEMO-0005' => 'Triage Room 3'];
++
+     /** Made-up readings per patient: temp, pulse, RR, systolic, diastolic, SpO2, weight, height, pain, note. */
+     private const TRIAGE = [
+         'DEMO-0005' => [37.2, 88, 18, 148, 94, 97, 82, 174, 2, 'Dizziness and headache since morning (demo).'],
+@@ -596,7 +583,16 @@ private function seedTriageWalkthrough(
+     private function walkThrough(Branch $branch, Visit $visit, User $nurse, User $doctor, string $stage, string $number): void
+     {
+         $this->payConsultation($branch, $visit);
+-        $triage = $this->demoRequest($this->room($branch, 'Triage'));
++
++        if (! $this->sendToTriage($branch, $visit, $number)) {
++            return;
++        }
++
++        if ($stage === 'waiting') {
++            return;
++        }
++
++        $triage = $this->demoRequest();
+         [$temperature, $pulse, $respiratory, $systolic, $diastolic, $saturation, $weight, $height, $pain, $note] = self::TRIAGE[$number];
+ 
+         $this->recordVitals->handle($nurse, $visit, $branch->id, [
+@@ -628,6 +624,44 @@ private function walkThrough(Branch $branch, Visit $visit, User $nurse, User $do
+         }
+     }
+ 
++    /** Sends a patient from the queue into a free triage room, as the queue screen does. */
++    private function sendToTriage(Branch $branch, Visit $visit, string $number): bool
++    {
++        $current = QueueEntry::withoutGlobalScopes()->where('visit_id', $visit->id)->value('room_id');
++
++        // Emergencies are already in a room.
++        if (Room::withoutGlobalScopes()->whereKey($current)->value('type') === 'triage') {
++            return true;
++        }
++
++        // The two who stay in triage have set rooms, leaving Triage Room 2 free to try.
++        $room = $this->freeTriageRoom($branch, self::STAYS_IN[$number] ?? null);
++
++        if ($room === null) {
++            return false;
++        }
++
++        $this->assignTriageRoom->handle(Auth::user(), $visit, $branch->id, $room->id, $this->demoRequest(), 'Demo data.');
++
++        return true;
++    }
++
++    /** An active triage room with nobody in it, if any: the preferred one, else the first by name. */
++    private function freeTriageRoom(Branch $branch, ?string $preferred = null): ?Room
++    {
++        return Room::withoutGlobalScopes()
++            ->where('branch_id', $branch->id)
++            ->where('type', 'triage')
++            ->where('is_active', true)
++            ->whereNotIn('id', QueueEntry::withoutGlobalScopes()
++                ->whereIn('status', ['waiting', 'triaged'])
++                ->whereNotNull('room_id')
++                ->select('room_id'))
++            ->orderByRaw('name = ? desc', [$preferred])
++            ->orderBy('name')
++            ->first();
++    }
++
+     /** Settles a cash patient's consultation fee so they are released to triage. */
+     private function payConsultation(Branch $branch, Visit $visit): void
+     {
+diff --git a/database/seeders/RoomSeeder.php b/database/seeders/RoomSeeder.php
+index c3cf88e..10220d1 100644
+--- a/database/seeders/RoomSeeder.php
++++ b/database/seeders/RoomSeeder.php
+@@ -3,7 +3,6 @@
+ namespace Database\Seeders;
+ 
+ use App\Models\Branch;
+-use App\Models\QueueEntry;
+ use App\Models\Room;
+ use Illuminate\Database\Seeder;
+ use Illuminate\Support\Facades\DB;
+@@ -16,15 +15,17 @@ public function run(): void
+             foreach (Branch::withoutGlobalScopes()->orderBy('facility_id')->orderBy('id')->get() as $branch) {
+                 foreach ([
+                     ['name' => 'Reception', 'type' => 'reception'],
+-                    ['name' => 'Triage', 'type' => 'triage'],
++                    ['name' => 'Triage Room 1', 'type' => 'triage'],
+                     ['name' => 'Triage Room 2', 'type' => 'triage'],
++                    ['name' => 'Triage Room 3', 'type' => 'triage'],
+                     ['name' => 'Consultation Room 1', 'type' => 'consultation'],
+                     ['name' => 'Consultation Room 2', 'type' => 'consultation'],
+                     ['name' => 'Laboratory', 'type' => 'laboratory'],
+                     ['name' => 'Cashier', 'type' => 'billing'],
+                     ['name' => 'Pharmacy', 'type' => 'pharmacy'],
+                 ] as $roomData) {
+-                    Room::withoutGlobalScopes()->updateOrCreate(
++                    // firstOrCreate, so re-seeding does not undo changes made in Setup.
++                    Room::withoutGlobalScopes()->firstOrCreate(
+                         [
+                             'facility_id' => $branch->facility_id,
+                             'branch_id' => $branch->id,
+@@ -36,38 +37,6 @@ public function run(): void
+                         ],
+                     );
+                 }
+-
+-                $triageRoomId = Room::withoutGlobalScopes()
+-                    ->where('facility_id', $branch->facility_id)
+-                    ->where('branch_id', $branch->id)
+-                    ->where('name', 'Triage')
+-                    ->value('id');
+-
+-                $consultationRoomId = Room::withoutGlobalScopes()
+-                    ->where('facility_id', $branch->facility_id)
+-                    ->where('branch_id', $branch->id)
+-                    ->where('name', 'Consultation Room 1')
+-                    ->value('id');
+-
+-                QueueEntry::withoutGlobalScopes()
+-                    ->where('facility_id', $branch->facility_id)
+-                    ->where('branch_id', $branch->id)
+-                    ->where('status', 'waiting')
+-                    ->whereNull('room_id')
+-                    ->update([
+-                        'room_id' => $triageRoomId,
+-                        'arrived_at' => DB::raw('queued_at'),
+-                    ]);
+-
+-                QueueEntry::withoutGlobalScopes()
+-                    ->where('facility_id', $branch->facility_id)
+-                    ->where('branch_id', $branch->id)
+-                    ->whereIn('status', ['triaged', 'consulted'])
+-                    ->whereNull('room_id')
+-                    ->update([
+-                        'room_id' => $consultationRoomId,
+-                        'arrived_at' => DB::raw('queued_at'),
+-                    ]);
+             }
+         });
+     }
+diff --git a/database/seeders/TriageDemoSeeder.php b/database/seeders/TriageDemoSeeder.php
+index 5fc7248..9711b6f 100644
+--- a/database/seeders/TriageDemoSeeder.php
++++ b/database/seeders/TriageDemoSeeder.php
+@@ -8,6 +8,7 @@
+ use App\Models\Facility;
+ use App\Models\Patient;
+ use App\Models\Payer;
++use App\Models\QueueEntry;
+ use App\Models\Room;
+ use App\Models\User;
+ use Illuminate\Database\Seeder;
+@@ -18,7 +19,7 @@
+ use RuntimeException;
+ 
+ /**
+- * Adds made-up patients waiting for triage. Each run adds a new set.
++ * Adds made-up insured patients to the queue, plus one emergency in a triage room. Each run adds a new set.
+  * Run InteractiveDemoSeeder first.
+  */
+ class TriageDemoSeeder extends Seeder
+@@ -42,7 +43,7 @@ public function run(StartVisit $startVisit, SendToQueue $sendToQueue): void
+         Auth::login($admin);
+ 
+         try {
+-            // Insured patients go straight to triage, so these appear there at once.
++            // Insured patients skip the cashier, so these can be sent to triage at once.
+             $payerId = Payer::query()
+                 ->where('facility_id', $facility->id)
+                 ->where('type', 'sponsor')
+@@ -80,11 +81,27 @@ public function run(StartVisit $startVisit, SendToQueue $sendToQueue): void
+                         ['payer_id' => $payerId, 'emergency' => $emergency],
+                         $request,
+                     );
+-                    $sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id') : null);
++                    $sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? $this->quietestTriageRoom($branch) : null);
+                 }
+             });
+         } finally {
+             Auth::logout();
+         }
+     }
++
++    /** Emergencies may share a room, so take the one with the fewest patients. */
++    private function quietestTriageRoom(Branch $branch): ?string
++    {
++        return Room::withoutGlobalScopes()
++            ->where('branch_id', $branch->id)
++            ->where('type', 'triage')
++            ->where('is_active', true)
++            ->orderBy('name')
++            ->get()
++            ->sortBy(fn (Room $room): int => QueueEntry::withoutGlobalScopes()
++                ->where('room_id', $room->id)
++                ->whereIn('status', ['waiting', 'triaged'])
++                ->count())
++            ->first()?->id;
++    }
+ }
+diff --git a/resources/js/components/triage/queue-browser.tsx b/resources/js/components/triage/queue-browser.tsx
+index 6982ea8..81308d2 100644
+--- a/resources/js/components/triage/queue-browser.tsx
++++ b/resources/js/components/triage/queue-browser.tsx
+@@ -7,10 +7,14 @@ import { cn } from '@/lib/utils';
+ 
+ export function QueueBrowser({
+     entries,
++    total,
++    showRoom,
+     selectedEntryId,
+     onSelect,
+ }: {
+     entries: TriageQueueEntry[];
++    total: number;
++    showRoom: boolean;
+     selectedEntryId: string | null;
+     onSelect: (entryId: string) => void;
+ }) {
+@@ -30,9 +34,7 @@ export function QueueBrowser({
+             <div className="grid gap-3 border-b p-4">
+                 <h2 className="flex items-baseline justify-between font-semibold">
+                     Waiting here
+-                    <span className="text-2xl tabular-nums">
+-                        {entries.length}
+-                    </span>
++                    <span className="text-2xl tabular-nums">{total}</span>
+                 </h2>
+                 <div className="relative">
+                     <Label htmlFor="triage-search" className="sr-only">
+@@ -56,7 +58,7 @@ export function QueueBrowser({
+             {visible.length === 0 ? (
+                 <p className="p-6 text-center text-sm text-muted-foreground">
+                     {entries.length === 0
+-                        ? 'No patients are assigned to this room.'
++                        ? 'No patients are here yet.'
+                         : 'No patients match your search.'}
+                 </p>
+             ) : (
+@@ -81,6 +83,11 @@ export function QueueBrowser({
+                                     <span className="text-xs text-muted-foreground tabular-nums">
+                                         {entry.patient.patient_number}
+                                     </span>
++                                    {showRoom && entry.room && (
++                                        <span className="text-xs font-medium">
++                                            {entry.room}
++                                        </span>
++                                    )}
+                                     {entry.from_room && (
+                                         <span className="text-xs text-muted-foreground">
+                                             From {entry.from_room}
+diff --git a/resources/js/components/triage/types.ts b/resources/js/components/triage/types.ts
+index 59ec54d..229f8d1 100644
+--- a/resources/js/components/triage/types.ts
++++ b/resources/js/components/triage/types.ts
+@@ -20,6 +20,7 @@ export type TriageQueueEntry = {
+     id: string;
+     emergency: boolean;
+     status: 'waiting' | 'triaged';
++    room: string | null;
+     queued_at: string;
+     from_room: string | null;
+     minutes_since_arrived: number | null;
+@@ -48,6 +49,12 @@ export type TriageQueueEntry = {
+     latest_vitals: LatestVitals | null;
+ };
+ 
++export type TriageRoom = {
++    id: string;
++    name: string;
++    patients: number;
++};
++
+ export type PaginatedQueue = {
+     data: TriageQueueEntry[];
+     links: Array<{
+diff --git a/resources/js/pages/setup/index.tsx b/resources/js/pages/setup/index.tsx
+index 95f1503..9524aa2 100644
+--- a/resources/js/pages/setup/index.tsx
++++ b/resources/js/pages/setup/index.tsx
+@@ -27,11 +27,13 @@ function RecordForm({
+     url,
+     fields,
+     row,
++    defaults = {},
+     onDone,
+ }: {
+     url: string;
+     fields: Field[];
+     row: Row | null;
++    defaults?: Record<string, string>;
+     onDone: () => void;
+ }) {
+     const errors = usePage().props.errors as Record<string, string>;
+@@ -71,7 +73,7 @@ function RecordForm({
+     return (
+         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3">
+             {fields.map((field) => {
+-                const value = row?.[field.name];
++                const value = row ? row[field.name] : defaults[field.name];
+                 const locked = row !== null && field.fixed;
+ 
+                 return (
+@@ -126,6 +128,7 @@ function RecordForm({
+ export default function Setup({
+     tab,
+     tabs,
++    defaults,
+     fields,
+     rows,
+     products,
+@@ -133,6 +136,7 @@ export default function Setup({
+ }: {
+     tab: string;
+     tabs: Record<string, string>;
++    defaults: Record<string, string>;
+     fields: Field[];
+     rows: Row[];
+     products: Record<string, string>;
+@@ -146,6 +150,16 @@ export default function Setup({
+                 ? 'Yes'
+                 : 'No'
+             : (field.options[String(value)] ?? value ?? '—');
++    function remove(row: Row) {
++        if (window.confirm(`Delete ${row.name}?`)) {
++            router.delete(`/setup/rooms/${row.id}`, {
++                preserveScroll: true,
++                onSuccess: () => setEditing(null),
++            });
++        }
++    }
++
++    const roomError = (usePage().props.errors as Record<string, string>).room;
+     const shown = rows.filter((row) =>
+         fields
+             .map((field) => show(field, row[field.name]))
+@@ -243,6 +257,7 @@ export default function Setup({
+                         url={`/setup/${tab}${editing ? `/${editing.id}` : ''}`}
+                         fields={fields}
+                         row={editing}
++                        defaults={defaults}
+                         onDone={() => setEditing(null)}
+                     />
+                     {editing && (
+@@ -254,6 +269,7 @@ export default function Setup({
+                             Cancel editing
+                         </Button>
+                     )}
++                    <InputError message={roomError} />
+                     <input
+                         aria-label="Search this list"
+                         placeholder="Search this list"
+@@ -296,6 +312,16 @@ export default function Setup({
+                                                     Edit
+                                                 </Button>
+                                             )}
++                                            {tab === 'rooms' && (
++                                                <Button
++                                                    variant="ghost"
++                                                    size="sm"
++                                                    className="text-destructive"
++                                                    onClick={() => remove(row)}
++                                                >
++                                                    Delete
++                                                </Button>
++                                            )}
+                                         </td>
+                                     </tr>
+                                 ))}
+diff --git a/resources/js/pages/triage/index.tsx b/resources/js/pages/triage/index.tsx
+index a1e8047..9bd4253 100644
+--- a/resources/js/pages/triage/index.tsx
++++ b/resources/js/pages/triage/index.tsx
+@@ -8,20 +8,28 @@ import { PatientBanner } from '@/components/triage/patient-banner';
+ import { ProcedureForm } from '@/components/triage/procedure-form';
+ import { QueueBrowser } from '@/components/triage/queue-browser';
+ import { VitalsForm } from '@/components/triage/vitals-form';
+-import type { PaginatedQueue } from '@/components/triage/types';
++import type { PaginatedQueue, TriageRoom } from '@/components/triage/types';
+ import { Button } from '@/components/ui/button';
+ import { Card, CardContent } from '@/components/ui/card';
++import { index as queueIndex } from '@/routes/queue';
++import { index as setupIndex } from '@/routes/setup';
+ import { index as consultationsIndex } from '@/routes/consultations';
+ import { index as triageIndex } from '@/routes/triage';
+ 
+ export default function TriageIndex({
+     queueEntries,
++    triageRooms,
++    selectedRoomId,
++    canManageRooms,
+     consultationRooms,
+     procedureServices,
+     canRecordVitals,
+     canViewConsultations,
+ }: {
+     queueEntries: PaginatedQueue;
++    triageRooms: TriageRoom[];
++    selectedRoomId: string | null;
++    canManageRooms: boolean;
+     consultationRooms: Array<{ id: string; name: string }>;
+     procedureServices: Array<{ id: string; name: string }>;
+     canRecordVitals: boolean;
+@@ -30,6 +38,15 @@ export default function TriageIndex({
+     const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+     const selectedEntry =
+         queueEntries.data.find((entry) => entry.id === selectedEntryId) ?? null;
++    const tabs = [
++        {
++            id: null,
++            name: 'All rooms',
++            patients: triageRooms.reduce((sum, room) => sum + room.patients, 0),
++        },
++        ...triageRooms,
++    ];
++    const total = tabs.find((tab) => tab.id === selectedRoomId)?.patients ?? 0;
+ 
+     return (
+         <>
+@@ -40,20 +57,77 @@ export default function TriageIndex({
+                     title="Triage"
+                     description="Select a patient, then record their measurements."
+                     actions={
+-                        canViewConsultations && (
+-                            <Button variant="outline" asChild>
+-                                <Link href={consultationsIndex()}>
+-                                    Doctor consultation queue
+-                                </Link>
+-                            </Button>
+-                        )
++                        <div className="flex flex-wrap gap-2">
++                            {canManageRooms && (
++                                <Button variant="outline" asChild>
++                                    <Link
++                                        href={setupIndex({
++                                            query: {
++                                                tab: 'rooms',
++                                                type: 'triage',
++                                            },
++                                        })}
++                                    >
++                                        Manage rooms
++                                    </Link>
++                                </Button>
++                            )}
++                            {canViewConsultations && (
++                                <Button variant="outline" asChild>
++                                    <Link href={consultationsIndex()}>
++                                        Doctor consultation queue
++                                    </Link>
++                                </Button>
++                            )}
++                        </div>
+                     }
+                 />
+ 
++                {triageRooms.length === 0 ? (
++                    <p className="text-sm text-muted-foreground">
++                        This branch has no active triage room.
++                    </p>
++                ) : (
++                    <nav
++                        aria-label="Triage rooms"
++                        className="flex flex-wrap gap-2"
++                    >
++                        {tabs.map((tab) => (
++                            <Button
++                                key={tab.id ?? 'all'}
++                                asChild
++                                size="sm"
++                                variant={
++                                    tab.id === selectedRoomId
++                                        ? 'default'
++                                        : 'outline'
++                                }
++                            >
++                                <Link
++                                    href={triageIndex(
++                                        tab.id
++                                            ? { query: { room: tab.id } }
++                                            : undefined,
++                                    )}
++                                    aria-current={
++                                        tab.id === selectedRoomId
++                                            ? 'page'
++                                            : undefined
++                                    }
++                                >
++                                    {tab.name} ({tab.patients})
++                                </Link>
++                            </Button>
++                        ))}
++                    </nav>
++                )}
++
+                 <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+                     <div className="grid gap-3">
+                         <QueueBrowser
+                             entries={queueEntries.data}
++                            total={total}
++                            showRoom={selectedRoomId === null}
+                             selectedEntryId={selectedEntryId}
+                             onSelect={setSelectedEntryId}
+                         />
+@@ -103,6 +177,13 @@ export default function TriageIndex({
+                                 Choose someone from the list, or open the next
+                                 patient.
+                             </p>
++                            {queueEntries.data.length === 0 && (
++                                <Button variant="outline" asChild>
++                                    <Link href={queueIndex()}>
++                                        Send a patient from the queue
++                                    </Link>
++                                </Button>
++                            )}
+                             {queueEntries.data.length > 0 && (
+                                 <Button
+                                     onClick={() =>
+diff --git a/routes/web.php b/routes/web.php
+index 5f32bc5..7c3bf12 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -125,6 +125,7 @@
+     Route::post('setup/stock/receive', [SetupController::class, 'receive'])->name('setup.stock.receive');
+     Route::post('setup/stock/{batch}/count', [SetupController::class, 'count'])->name('setup.stock.count');
+     Route::post('setup/{list}/{id?}', [SetupController::class, 'save'])->name('setup.save');
++    Route::delete('setup/rooms/{id}', [SetupController::class, 'destroyRoom'])->name('setup.rooms.destroy');
+     Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
+     Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
+     Route::get('users', [UserController::class, 'index'])->name('users.index');
+diff --git a/tests/Feature/Queue/AssignTriageRoomTest.php b/tests/Feature/Queue/AssignTriageRoomTest.php
+index 6cd8efd..2f17a66 100644
+--- a/tests/Feature/Queue/AssignTriageRoomTest.php
++++ b/tests/Feature/Queue/AssignTriageRoomTest.php
+@@ -110,7 +110,7 @@ function entryFor(Visit $visit): QueueEntry
+ it('refuses assignment without the queue.send permission', function () {
+     $visit = checkInWithoutRoom($this, 'DEMO-0021', 'DEMO-INSURER');
+ 
+-    assignAs($this, 'demo.nurse', 'Triage')->post(route('queue.triage-room.store', $visit), [
+-        'room_id' => assignRoom($this->branch, 'Triage')->id,
++    assignAs($this, 'demo.nurse', 'Triage Room 1')->post(route('queue.triage-room.store', $visit), [
++        'room_id' => assignRoom($this->branch, 'Triage Room 1')->id,
+     ])->assertForbidden();
+ });
+diff --git a/tests/Feature/Setup/RoomManagementTest.php b/tests/Feature/Setup/RoomManagementTest.php
+new file mode 100644
+index 0000000..0f4c094
+--- /dev/null
++++ b/tests/Feature/Setup/RoomManagementTest.php
+@@ -0,0 +1,75 @@
++<?php
++
++use App\Models\Branch;
++use App\Models\QueueEntry;
++use App\Models\Room;
++use App\Models\User;
++use Database\Seeders\InteractiveDemoSeeder;
++
++beforeEach(function () {
++    app(InteractiveDemoSeeder::class)->run();
++    $this->branch = Branch::withoutGlobalScopes()->where('code', 'MAIN')->firstOrFail();
++    $this->actingAs(User::query()->where('username', 'demo.admin')->firstOrFail())
++        ->withSession(['branch_id' => $this->branch->id]);
++});
++
++function namedRoom(object $test, string $name): Room
++{
++    return Room::withoutGlobalScopes()->where('branch_id', $test->branch->id)->where('name', $name)->firstOrFail();
++}
++
++function roomData(object $test, string $name): array
++{
++    return ['branch_id' => $test->branch->id, 'name' => $name, 'type' => 'triage', 'is_active' => true];
++}
++
++it('adds, renames and deletes a triage room', function () {
++    $this->post(route('setup.save', 'rooms'), roomData($this, 'Triage Room 4'))->assertSessionHasNoErrors();
++    $room = namedRoom($this, 'Triage Room 4');
++
++    $this->post(route('setup.save', ['rooms', $room->id]), roomData($this, 'Children triage'))->assertSessionHasNoErrors();
++    $this->delete(route('setup.rooms.destroy', $room))->assertSessionHasNoErrors();
++
++    expect(Room::withoutGlobalScopes()->whereKey($room->id)->exists())->toBeFalse();
++});
++
++it('refuses a repeated room name instead of failing', function () {
++    $this->post(route('setup.save', 'rooms'), roomData($this, 'Triage Room 1'))->assertSessionHasErrors('name');
++
++    $room = namedRoom($this, 'Triage Room 1');
++    $this->post(route('setup.save', ['rooms', $room->id]), roomData($this, 'Triage Room 1'))->assertSessionHasNoErrors();
++});
++
++it('keeps a room that has patient records', function () {
++    $room = namedRoom($this, 'Triage Room 1');
++
++    $this->delete(route('setup.rooms.destroy', $room))->assertSessionHasErrors('room');
++
++    expect($room->fresh())->not->toBeNull();
++});
++
++it('lets only administrators delete rooms', function () {
++    $this->actingAs(User::query()->where('username', 'demo.nurse')->firstOrFail())
++        ->delete(route('setup.rooms.destroy', namedRoom($this, 'Triage Room 1')))->assertForbidden();
++});
++
++it('seeds patients across the triage rooms and leaves one free', function () {
++    $count = fn (string $name): int => QueueEntry::withoutGlobalScopes()->where('room_id', namedRoom($this, $name)->id)
++        ->whereIn('status', ['waiting', 'triaged'])->count();
++
++    // Room 1 holds a waiting patient and an emergency.
++    expect([$count('Triage Room 1'), $count('Triage Room 2'), $count('Triage Room 3')])->toBe([2, 0, 1]);
++});
++
++it('shows all triage rooms or just the chosen one', function () {
++    $room = namedRoom($this, 'Triage Room 3');
++    $props = fn (array $query = []) => $this->get(route('triage.index', $query))->assertOk()->viewData('page')['props'];
++
++    expect($props()['queueEntries']['data'])->toHaveCount(3)
++        ->and(collect($props()['triageRooms'])->pluck('patients')->all())->toBe([2, 0, 1]);
++
++    $one = $props(['room' => $room->id]);
++
++    expect($one['selectedRoomId'])->toBe($room->id)
++        ->and(collect($one['queueEntries']['data'])->pluck('room')->unique()->all())->toBe(['Triage Room 3']);
++});

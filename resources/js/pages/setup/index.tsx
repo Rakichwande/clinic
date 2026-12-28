@@ -27,11 +27,13 @@ function RecordForm({
     url,
     fields,
     row,
+    defaults = {},
     onDone,
 }: {
     url: string;
     fields: Field[];
     row: Row | null;
+    defaults?: Record<string, string>;
     onDone: () => void;
 }) {
     const errors = usePage().props.errors as Record<string, string>;
@@ -71,7 +73,7 @@ function RecordForm({
     return (
         <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3">
             {fields.map((field) => {
-                const value = row?.[field.name];
+                const value = row ? row[field.name] : defaults[field.name];
                 const locked = row !== null && field.fixed;
 
                 return (
@@ -126,6 +128,7 @@ function RecordForm({
 export default function Setup({
     tab,
     tabs,
+    defaults,
     fields,
     rows,
     products,
@@ -133,6 +136,7 @@ export default function Setup({
 }: {
     tab: string;
     tabs: Record<string, string>;
+    defaults: Record<string, string>;
     fields: Field[];
     rows: Row[];
     products: Record<string, string>;
@@ -146,6 +150,16 @@ export default function Setup({
                 ? 'Yes'
                 : 'No'
             : (field.options[String(value)] ?? value ?? '—');
+    function remove(row: Row) {
+        if (window.confirm(`Delete ${row.name}?`)) {
+            router.delete(`/setup/rooms/${row.id}`, {
+                preserveScroll: true,
+                onSuccess: () => setEditing(null),
+            });
+        }
+    }
+
+    const roomError = (usePage().props.errors as Record<string, string>).room;
     const shown = rows.filter((row) =>
         fields
             .map((field) => show(field, row[field.name]))
@@ -243,6 +257,7 @@ export default function Setup({
                         url={`/setup/${tab}${editing ? `/${editing.id}` : ''}`}
                         fields={fields}
                         row={editing}
+                        defaults={defaults}
                         onDone={() => setEditing(null)}
                     />
                     {editing && (
@@ -254,6 +269,7 @@ export default function Setup({
                             Cancel editing
                         </Button>
                     )}
+                    <InputError message={roomError} />
                     <input
                         aria-label="Search this list"
                         placeholder="Search this list"
@@ -294,6 +310,16 @@ export default function Setup({
                                                     }
                                                 >
                                                     Edit
+                                                </Button>
+                                            )}
+                                            {tab === 'rooms' && (
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    className="text-destructive"
+                                                    onClick={() => remove(row)}
+                                                >
+                                                    Delete
                                                 </Button>
                                             )}
                                         </td>

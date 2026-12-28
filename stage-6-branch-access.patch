@@ -1,0 +1,770 @@
+From 04515a16bccb66551f28385990351f608f57a404 Mon Sep 17 00:00:00 2001
+From: "Claude (AI assistant)" <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 05:27:40 +0000
+Subject: [PATCH] Restrict users to their branches, with an administrator page
+ to manage access
+
+---
+ app/Actions/Fortify/AuthenticateUser.php      |   8 +
+ app/Actions/Users/CreateUser.php              |   7 +
+ app/Actions/Users/UpdateBranchAccess.php      |  54 +++++
+ .../Controllers/BranchAccessController.php    |  59 +++++
+ app/Http/Middleware/EnforceBranchAccess.php   |  55 +++++
+ app/Http/Middleware/HandleInertiaRequests.php |   1 +
+ app/Models/User.php                           |  19 +-
+ bootstrap/app.php                             |   2 +
+ database/factories/UserFactory.php            |   1 +
+ .../2026_12_25_000003_add_branch_access.php   |  28 +++
+ database/seeders/PhaseOneDemoSeeder.php       |  16 +-
+ resources/js/components/app-sidebar.tsx       |   9 +
+ resources/js/pages/users/branch-access.tsx    | 207 ++++++++++++++++++
+ resources/js/types/auth.ts                    |   1 +
+ routes/web.php                                |   3 +
+ tests/Feature/Users/BranchAccessTest.php      |  62 ++++++
+ 16 files changed, 530 insertions(+), 2 deletions(-)
+ create mode 100644 app/Actions/Users/UpdateBranchAccess.php
+ create mode 100644 app/Http/Controllers/BranchAccessController.php
+ create mode 100644 app/Http/Middleware/EnforceBranchAccess.php
+ create mode 100644 database/migrations/2026_12_25_000003_add_branch_access.php
+ create mode 100644 resources/js/pages/users/branch-access.tsx
+ create mode 100644 tests/Feature/Users/BranchAccessTest.php
+
+diff --git a/app/Actions/Fortify/AuthenticateUser.php b/app/Actions/Fortify/AuthenticateUser.php
+index d1eb92a..5b6955d 100644
+--- a/app/Actions/Fortify/AuthenticateUser.php
++++ b/app/Actions/Fortify/AuthenticateUser.php
+@@ -9,6 +9,7 @@
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\Hash;
+ use Illuminate\Support\Str;
++use Illuminate\Validation\ValidationException;
+ 
+ class AuthenticateUser
+ {
+@@ -51,6 +52,13 @@ public function __invoke(Request $request): ?User
+             return null;
+         }
+ 
++        // Said only after the password is correct, so it reveals nothing to a stranger.
++        if (! $user->canAccessBranch($branch->getKey())) {
++            throw ValidationException::withMessages([
++                'branch_code' => 'You do not have access to this branch. Ask an administrator.',
++            ]);
++        }
++
+         $request->session()->put([
+             'facility_id' => $facility->getKey(),
+             'branch_id' => $branch->getKey(),
+diff --git a/app/Actions/Users/CreateUser.php b/app/Actions/Users/CreateUser.php
+index 17b8f9f..4b8c912 100644
+--- a/app/Actions/Users/CreateUser.php
++++ b/app/Actions/Users/CreateUser.php
+@@ -27,6 +27,13 @@ public function handle(User $actor, array $data, Request $request): User
+                 'is_active' => $data['is_active'],
+             ]);
+ 
++            // A new user starts in the creator's branch; an administrator widens it on Branch access.
++            $branchId = $request->session()->get('branch_id');
++
++            if (is_string($branchId)) {
++                $user->branches()->attach($branchId);
++            }
++
+             $this->recordAuditEvent->handle($actor, 'users.created', $request, $user);
+ 
+             return $user;
+diff --git a/app/Actions/Users/UpdateBranchAccess.php b/app/Actions/Users/UpdateBranchAccess.php
+new file mode 100644
+index 0000000..c207d7e
+--- /dev/null
++++ b/app/Actions/Users/UpdateBranchAccess.php
+@@ -0,0 +1,54 @@
++<?php
++
++namespace App\Actions\Users;
++
++use App\Actions\Audit\RecordAuditEvent;
++use App\Models\Branch;
++use App\Models\Facility;
++use App\Models\Role;
++use App\Models\User;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++class UpdateBranchAccess
++{
++    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
++
++    /** @param  array<int, array{id: string, all_branches: bool, branch_ids?: array<int, string>}>  $changes */
++    public function handle(User $actor, array $changes, Request $request): void
++    {
++        DB::transaction(function () use ($actor, $changes, $request): void {
++            Facility::query()->whereKey($actor->facility_id)->lockForUpdate()->firstOrFail();
++            $valid = Branch::withoutGlobalScope('facility')->where('facility_id', $actor->facility_id)->pluck('id')->all();
++
++            foreach ($changes as $change) {
++                $user = User::query()->where('facility_id', $actor->facility_id)->whereKey($change['id'])->firstOrFail();
++                $all = (bool) $change['all_branches'];
++                $ids = array_values(array_intersect($change['branch_ids'] ?? [], $valid));
++
++                if (! $all && $ids === [] && $user->is_active) {
++                    throw ValidationException::withMessages(['users' => "{$user->name} needs at least one branch."]);
++                }
++
++                $before = ['all' => $user->all_branches, 'branches' => $user->branches()->withoutGlobalScope('facility')->pluck('branches.id')->all()];
++                $user->update(['all_branches' => $all]);
++                $user->branches()->sync($all ? [] : $ids);
++                $this->recordAuditEvent->handle($actor, 'users.branch_access_changed', $request, $user, [
++                    'before' => $before,
++                    'after' => ['all' => $all, 'branches' => $all ? [] : $ids],
++                ]);
++            }
++
++            if (! User::query()->findOrFail($actor->id)->canAccessBranch((string) $request->session()->get('branch_id'))) {
++                throw ValidationException::withMessages(['users' => 'You cannot remove your own access to the branch you are in.']);
++            }
++
++            // Someone must always be able to manage every branch.
++            if (! User::query()->where('facility_id', $actor->facility_id)->where('is_active', true)->where('all_branches', true)
++                ->whereHas('role', fn ($query) => $query->where('name', Role::ADMIN))->exists()) {
++                throw ValidationException::withMessages(['users' => 'Keep at least one active administrator with all branches.']);
++            }
++        });
++    }
++}
+diff --git a/app/Http/Controllers/BranchAccessController.php b/app/Http/Controllers/BranchAccessController.php
+new file mode 100644
+index 0000000..ea0633c
+--- /dev/null
++++ b/app/Http/Controllers/BranchAccessController.php
+@@ -0,0 +1,59 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Actions\Users\UpdateBranchAccess;
++use App\Models\AuditLog;
++use App\Models\Branch;
++use App\Models\User;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++use Inertia\Response;
++
++class BranchAccessController extends Controller
++{
++    public function index(Request $request): Response
++    {
++        abort_unless($request->user()->isAdmin(), 403);
++        $facilityId = $request->user()->facility_id;
++
++        return Inertia::render('users/branch-access', [
++            'branches' => Branch::query()->where('facility_id', $facilityId)->orderBy('name')->get(['id', 'name', 'code']),
++            'users' => User::query()->where('facility_id', $facilityId)->with(['role', 'branches'])->orderBy('name')->get()
++                ->map(fn (User $user): array => [
++                    'id' => $user->id,
++                    'name' => $user->name,
++                    'username' => $user->username,
++                    'role' => $user->role?->name ?? '—',
++                    'is_active' => $user->is_active,
++                    'all_branches' => $user->all_branches,
++                    'branch_ids' => $user->branches->pluck('id'),
++                ]),
++            'history' => AuditLog::query()->where('facility_id', $facilityId)->where('event', 'users.branch_access_changed')
++                ->with(['actor:id,name', 'subject'])->latest()->limit(10)->get()
++                ->map(fn (AuditLog $log): array => [
++                    'id' => $log->id,
++                    'by' => $log->actor?->name,
++                    'for' => $log->subject?->getAttribute('name'),
++                    'at' => $log->created_at?->toIso8601String(),
++                ]),
++        ]);
++    }
++
++    public function update(Request $request, UpdateBranchAccess $action): RedirectResponse
++    {
++        abort_unless($request->user()->isAdmin(), 403);
++        $data = $request->validate([
++            'users' => ['required', 'array', 'min:1', 'max:500'],
++            'users.*.id' => ['required', 'uuid'],
++            'users.*.all_branches' => ['required', 'boolean'],
++            'users.*.branch_ids' => ['sometimes', 'array'],
++            'users.*.branch_ids.*' => ['uuid'],
++        ]);
++        $action->handle($request->user(), $data['users'], $request);
++        Inertia::flash('toast', ['type' => 'success', 'message' => 'Branch access saved.']);
++
++        return to_route('branch-access.index');
++    }
++}
+diff --git a/app/Http/Middleware/EnforceBranchAccess.php b/app/Http/Middleware/EnforceBranchAccess.php
+new file mode 100644
+index 0000000..3c2b2a7
+--- /dev/null
++++ b/app/Http/Middleware/EnforceBranchAccess.php
+@@ -0,0 +1,55 @@
++<?php
++
++namespace App\Http\Middleware;
++
++use App\Models\Branch;
++use App\Models\User;
++use Closure;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Http\Request;
++use Illuminate\Support\Facades\Auth;
++use Symfony\Component\HttpFoundation\Response;
++
++/** One gate for branches: the signed-in branch, and every record opened by link. */
++class EnforceBranchAccess
++{
++    public function handle(Request $request, Closure $next): Response
++    {
++        $user = $request->user();
++        $branchId = $request->hasSession() ? $request->session()->get('branch_id') : null;
++
++        if (! $user instanceof User || ! is_string($branchId)) {
++            return $next($request);
++        }
++
++        // Access removed while signed in ends the session at the next click.
++        if (! $user->canAccessBranch($branchId)) {
++            // A branch that was never theirs to see is simply not found.
++            abort_unless(Branch::withoutGlobalScope('facility')->where('facility_id', $user->facility_id)->whereKey($branchId)->exists(), 404);
++
++            Auth::guard('web')->logout();
++            $request->session()->invalidate();
++            $request->session()->regenerateToken();
++
++            return redirect()->route('login')->with('status', 'Your access to that branch has been removed.');
++        }
++
++        foreach ($request->route()?->parameters() ?? [] as $record) {
++            if (! $record instanceof Model || $record->getAttribute('facility_id') !== $user->facility_id) {
++                continue;
++            }
++
++            // Patient records are shared across branches; everything done for them is not.
++            $recordBranch = match (class_basename($record)) {
++                'Patient', 'User' => null,
++                'InvoiceItem' => $record->getRelationValue('invoice')?->branch_id,
++                'Charge', 'Payment' => $record->getRelationValue($record->getTable() === 'charges' ? 'visit' : 'invoice')?->branch_id,
++                default => $record->getAttribute('branch_id'),
++            };
++
++            abort_if($recordBranch !== null && $recordBranch !== $branchId, 404);
++        }
++
++        return $next($request);
++    }
++}
+diff --git a/app/Http/Middleware/HandleInertiaRequests.php b/app/Http/Middleware/HandleInertiaRequests.php
+index 1799cfb..31c88f2 100644
+--- a/app/Http/Middleware/HandleInertiaRequests.php
++++ b/app/Http/Middleware/HandleInertiaRequests.php
+@@ -97,6 +97,7 @@ public function share(Request $request): array
+                 'canViewQueue' => $request->user()?->can('queue.view') ?? false,
+                 'canViewTriage' => $request->user()?->can('triage.view') ?? false,
+                 'canViewConsultations' => $request->user()?->can('consultations.view') ?? false,
++                'isAdmin' => $request->user()?->isAdmin() ?? false,
+                 'canViewUsers' => $request->user()?->can('users.view') ?? false,
+                 'canViewLaboratory' => $request->user()?->can('laboratory.view') ?? false,
+                 'canViewBilling' => $request->user()?->can('billing.view') ?? false,
+diff --git a/app/Models/User.php b/app/Models/User.php
+index 0bee27a..b913978 100644
+--- a/app/Models/User.php
++++ b/app/Models/User.php
+@@ -9,6 +9,7 @@
+ use Illuminate\Database\Eloquent\Concerns\HasUuids;
+ use Illuminate\Database\Eloquent\Factories\HasFactory;
+ use Illuminate\Database\Eloquent\Relations\BelongsTo;
++use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+ use Illuminate\Database\Eloquent\Relations\HasMany;
+ use Illuminate\Foundation\Auth\User as Authenticatable;
+ use Illuminate\Notifications\Notifiable;
+@@ -28,7 +29,7 @@
+  * @property Carbon|null $created_at
+  * @property Carbon|null $updated_at
+  */
+-#[Fillable(['facility_id', 'role_id', 'username', 'name', 'email', 'password', 'is_active'])]
++#[Fillable(['facility_id', 'role_id', 'username', 'name', 'email', 'password', 'is_active', 'all_branches'])]
+ #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
+ class User extends Authenticatable implements MustVerifyEmail
+ {
+@@ -45,6 +46,21 @@ public function role(): BelongsTo
+         return $this->belongsTo(Role::class);
+     }
+ 
++    /** @return BelongsToMany<Branch, $this> */
++    public function branches(): BelongsToMany
++    {
++        return $this->belongsToMany(Branch::class);
++    }
++
++    public function canAccessBranch(string $branchId): bool
++    {
++        $branches = $this->all_branches
++            ? Branch::withoutGlobalScope('facility')
++            : $this->branches()->withoutGlobalScope('facility');
++
++        return $branches->where('branches.facility_id', $this->facility_id)->where('branches.id', $branchId)->exists();
++    }
++
+     public function auditLogs(): HasMany
+     {
+         return $this->hasMany(AuditLog::class);
+@@ -85,6 +101,7 @@ protected function casts(): array
+             'email_verified_at' => 'datetime',
+             'password' => 'hashed',
+             'is_active' => 'boolean',
++            'all_branches' => 'boolean',
+         ];
+     }
+ }
+diff --git a/bootstrap/app.php b/bootstrap/app.php
+index ba5cf4c..d948b7b 100644
+--- a/bootstrap/app.php
++++ b/bootstrap/app.php
+@@ -1,5 +1,6 @@
+ <?php
+ 
++use App\Http\Middleware\EnforceBranchAccess;
+ use App\Http\Middleware\HandleAppearance;
+ use App\Http\Middleware\HandleInertiaRequests;
+ use Illuminate\Foundation\Application;
+@@ -18,6 +19,7 @@
+         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
+ 
+         $middleware->web(append: [
++            EnforceBranchAccess::class,
+             HandleAppearance::class,
+             HandleInertiaRequests::class,
+             AddLinkHeadersForPreloadedAssets::class,
+diff --git a/database/factories/UserFactory.php b/database/factories/UserFactory.php
+index f40d427..7a15229 100644
+--- a/database/factories/UserFactory.php
++++ b/database/factories/UserFactory.php
+@@ -37,6 +37,7 @@ public function definition(): array
+             'email_verified_at' => now(),
+             'password' => static::$password ??= Hash::make('password'),
+             'is_active' => true,
++            'all_branches' => true,
+             'remember_token' => Str::random(10),
+         ];
+     }
+diff --git a/database/migrations/2026_12_25_000003_add_branch_access.php b/database/migrations/2026_12_25_000003_add_branch_access.php
+new file mode 100644
+index 0000000..53f03eb
+--- /dev/null
++++ b/database/migrations/2026_12_25_000003_add_branch_access.php
+@@ -0,0 +1,28 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('users', fn (Blueprint $table) => $table->boolean('all_branches')->default(false));
++        Schema::create('branch_user', function (Blueprint $table) {
++            $table->foreignUuid('branch_id')->constrained()->cascadeOnDelete();
++            $table->foreignUuid('user_id')->constrained()->cascadeOnDelete();
++            $table->primary(['branch_id', 'user_id']);
++        });
++
++        // Existing users keep the access they have today, so nobody is locked out.
++        DB::table('users')->update(['all_branches' => true]);
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('branch_user');
++        Schema::table('users', fn (Blueprint $table) => $table->dropColumn('all_branches'));
++    }
++};
+diff --git a/database/seeders/PhaseOneDemoSeeder.php b/database/seeders/PhaseOneDemoSeeder.php
+index bb8c3a3..8849e38 100644
+--- a/database/seeders/PhaseOneDemoSeeder.php
++++ b/database/seeders/PhaseOneDemoSeeder.php
+@@ -92,7 +92,7 @@ public function run(): void
+                 ['username' => 'demo.noview', 'name' => 'Demo No Access User', 'role' => 'No Access', 'active' => true],
+                 ['username' => 'demo.inactive', 'name' => 'Inactive Demo User', 'role' => 'Admin', 'active' => false],
+             ] as $user) {
+-                User::query()->updateOrCreate(
++                $account = User::query()->updateOrCreate(
+                     ['facility_id' => $facility->id, 'username' => $user['username']],
+                     [
+                         'role_id' => $roles[$user['role']]->id,
+@@ -100,10 +100,23 @@ public function run(): void
+                         'email' => $user['username'].'@example.test',
+                         'password' => self::TEST_PASSWORD,
+                         'is_active' => $user['active'],
++                        'all_branches' => $user['role'] === 'Admin',
+                     ],
+                 );
++
++                if ($user['role'] !== 'Admin') {
++                    $account->branches()->syncWithoutDetaching(
++                        Branch::withoutGlobalScope('facility')->where('facility_id', $facility->id)->where('code', 'MAIN')->pluck('id')->all(),
++                    );
++                }
+             }
+ 
++            // A second branch with nobody restricted to it, to show access being refused.
++            Branch::withoutGlobalScope('facility')->updateOrCreate(
++                ['facility_id' => $facility->id, 'code' => 'EAST'],
++                ['name' => 'East Branch'],
++            );
++
+             $otherFacility = Facility::query()->updateOrCreate(
+                 ['code' => 'DEMO-SS-02'],
+                 ['name' => 'Phase 1 Other Demo Facility'],
+@@ -158,6 +171,7 @@ public function run(): void
+                     'email' => 'other.admin@example.test',
+                     'password' => self::TEST_PASSWORD,
+                     'is_active' => true,
++                    'all_branches' => true,
+                 ],
+             );
+         });
+diff --git a/resources/js/components/app-sidebar.tsx b/resources/js/components/app-sidebar.tsx
+index 85bd975..131dc94 100644
+--- a/resources/js/components/app-sidebar.tsx
++++ b/resources/js/components/app-sidebar.tsx
+@@ -118,6 +118,15 @@ export function AppSidebar() {
+                   },
+               ]
+             : []),
++        ...(auth.isAdmin
++            ? [
++                  {
++                      title: 'Branch access',
++                      href: '/branch-access',
++                      icon: Users,
++                  },
++              ]
++            : []),
+     ];
+ 
+     return (
+diff --git a/resources/js/pages/users/branch-access.tsx b/resources/js/pages/users/branch-access.tsx
+new file mode 100644
+index 0000000..de3b926
+--- /dev/null
++++ b/resources/js/pages/users/branch-access.tsx
+@@ -0,0 +1,207 @@
++import { Head, router, usePage } from '@inertiajs/react';
++import { useState } from 'react';
++import InputError from '@/components/input-error';
++import { Badge } from '@/components/ui/badge';
++import { Button } from '@/components/ui/button';
++import { Input } from '@/components/ui/input';
++
++type Access = { all_branches: boolean; branch_ids: string[] };
++type Row = Access & {
++    id: string;
++    name: string;
++    username: string;
++    role: string;
++    is_active: boolean;
++};
++
++export default function BranchAccess({
++    branches,
++    users,
++    history,
++}: {
++    branches: { id: string; name: string; code: string }[];
++    users: Row[];
++    history: {
++        id: string;
++        by: string | null;
++        for: string | null;
++        at: string | null;
++    }[];
++}) {
++    const errors = usePage().props.errors as Record<string, string>;
++    const [edits, setEdits] = useState<Record<string, Access>>({});
++    const [search, setSearch] = useState('');
++    const [role, setRole] = useState('');
++    const [saving, setSaving] = useState(false);
++
++    const access = (user: Row): Access => edits[user.id] ?? user;
++    const change = (user: Row, next: Partial<Access>) =>
++        setEdits((current) => ({
++            ...current,
++            [user.id]: {
++                all_branches: access(user).all_branches,
++                branch_ids: access(user).branch_ids,
++                ...next,
++            },
++        }));
++    const toggle = (user: Row, branchId: string) => {
++        const ids = access(user).branch_ids;
++        change(user, {
++            branch_ids: ids.includes(branchId)
++                ? ids.filter((id) => id !== branchId)
++                : [...ids, branchId],
++        });
++    };
++
++    const shown = users.filter(
++        (user) =>
++            (role === '' || user.role === role) &&
++            `${user.name} ${user.username}`
++                .toLowerCase()
++                .includes(search.toLowerCase()),
++    );
++    const changed = Object.keys(edits).length;
++
++    function save() {
++        router.put(
++            '/branch-access',
++            {
++                users: Object.entries(edits).map(([id, value]) => ({
++                    id,
++                    ...value,
++                })),
++            },
++            {
++                preserveScroll: true,
++                onStart: () => setSaving(true),
++                onFinish: () => setSaving(false),
++                onSuccess: () => setEdits({}),
++            },
++        );
++    }
++
++    return (
++        <div className="grid gap-4 p-4">
++            <Head title="Branch access" />
++            <div>
++                <h1 className="text-xl font-semibold">Branch access</h1>
++                <p className="text-sm text-muted-foreground">
++                    Choose where each person can sign in. Nothing changes until
++                    you save.
++                </p>
++            </div>
++            <div className="flex flex-wrap items-center gap-2">
++                <Input
++                    aria-label="Search users"
++                    placeholder="Search name or username"
++                    className="max-w-xs"
++                    value={search}
++                    onChange={(event) => setSearch(event.target.value)}
++                />
++                <select
++                    aria-label="Filter by role"
++                    className="h-9 rounded-md border border-input bg-background px-3 text-sm"
++                    value={role}
++                    onChange={(event) => setRole(event.target.value)}
++                >
++                    <option value="">All roles</option>
++                    {[...new Set(users.map((user) => user.role))].map(
++                        (name) => (
++                            <option key={name}>{name}</option>
++                        ),
++                    )}
++                </select>
++                <Button disabled={changed === 0 || saving} onClick={save}>
++                    Save changes{changed > 0 ? ` (${changed})` : ''}
++                </Button>
++                {changed > 0 && (
++                    <Button variant="ghost" onClick={() => setEdits({})}>
++                        Discard
++                    </Button>
++                )}
++            </div>
++            <InputError message={errors.users} />
++            <div className="overflow-x-auto rounded-md border">
++                <table className="w-full text-sm">
++                    <thead>
++                        <tr className="border-b text-left">
++                            <th className="p-2">User</th>
++                            <th className="p-2">All branches</th>
++                            {branches.map((branch) => (
++                                <th key={branch.id} className="p-2">
++                                    {branch.name}
++                                </th>
++                            ))}
++                        </tr>
++                    </thead>
++                    <tbody>
++                        {shown.map((user) => (
++                            <tr
++                                key={user.id}
++                                className={
++                                    edits[user.id]
++                                        ? 'border-b bg-muted'
++                                        : 'border-b'
++                                }
++                            >
++                                <td className="p-2">
++                                    <strong>{user.name}</strong>{' '}
++                                    <Badge variant="secondary">
++                                        {user.role}
++                                    </Badge>
++                                    <span className="block text-muted-foreground">
++                                        {user.username}
++                                        {!user.is_active && ' · inactive'}
++                                    </span>
++                                </td>
++                                <td className="p-2">
++                                    <input
++                                        type="checkbox"
++                                        aria-label={`All branches for ${user.name}`}
++                                        checked={access(user).all_branches}
++                                        onChange={(event) =>
++                                            change(user, {
++                                                all_branches:
++                                                    event.target.checked,
++                                            })
++                                        }
++                                    />
++                                </td>
++                                {branches.map((branch) => (
++                                    <td key={branch.id} className="p-2">
++                                        <input
++                                            type="checkbox"
++                                            aria-label={`${branch.name} for ${user.name}`}
++                                            disabled={access(user).all_branches}
++                                            checked={
++                                                access(user).all_branches ||
++                                                access(user).branch_ids.includes(
++                                                    branch.id,
++                                                )
++                                            }
++                                            onChange={() =>
++                                                toggle(user, branch.id)
++                                            }
++                                        />
++                                    </td>
++                                ))}
++                            </tr>
++                        ))}
++                    </tbody>
++                </table>
++            </div>
++            {history.length > 0 && (
++                <section className="grid gap-1 text-sm">
++                    <h2 className="font-semibold">Recent changes</h2>
++                    {history.map((entry) => (
++                        <p key={entry.id}>
++                            {entry.by} changed access for {entry.for}
++                            {entry.at &&
++                                ` · ${new Date(entry.at).toLocaleString()}`}
++                        </p>
++                    ))}
++                </section>
++            )}
++        </div>
++    );
++}
+diff --git a/resources/js/types/auth.ts b/resources/js/types/auth.ts
+index 4d20a71..43a4ade 100644
+--- a/resources/js/types/auth.ts
++++ b/resources/js/types/auth.ts
+@@ -25,5 +25,6 @@ export type Auth = {
+     canViewLaboratory: boolean;
+     canViewBilling: boolean;
+     canViewPharmacy: boolean;
++    isAdmin: boolean;
+     canViewUsers: boolean;
+ };
+diff --git a/routes/web.php b/routes/web.php
+index 5d4f12b..61b25a8 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -1,6 +1,7 @@
+ <?php
+ 
+ use App\Http\Controllers\BillingController;
++use App\Http\Controllers\BranchAccessController;
+ use App\Http\Controllers\ChargeController;
+ use App\Http\Controllers\ClinicalEntryController;
+ use App\Http\Controllers\ConsultationController;
+@@ -121,6 +122,8 @@
+     Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
+         ->name('billing.payments.receipt');
+ 
++    Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
++    Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
+     Route::get('users', [UserController::class, 'index'])->name('users.index');
+     Route::post('users', [UserController::class, 'store'])->name('users.store');
+     Route::get('users/{user}/edit', [UserController::class, 'edit'])->name('users.edit');
+diff --git a/tests/Feature/Users/BranchAccessTest.php b/tests/Feature/Users/BranchAccessTest.php
+new file mode 100644
+index 0000000..e5b0444
+--- /dev/null
++++ b/tests/Feature/Users/BranchAccessTest.php
+@@ -0,0 +1,62 @@
++<?php
++
++use App\Models\Branch;
++use App\Models\User;
++use App\Models\Visit;
++use Database\Seeders\InteractiveDemoSeeder;
++
++beforeEach(fn () => app(InteractiveDemoSeeder::class)->run());
++
++function demoUser(string $username): User
++{
++    return User::query()->where('username', $username)->firstOrFail();
++}
++
++function demoBranch(string $code): Branch
++{
++    return Branch::withoutGlobalScopes()->where('facility_id', demoUser('demo.admin')->facility_id)->where('code', $code)->firstOrFail();
++}
++
++function loginTo(object $test, string $username, string $branch): object
++{
++    return $test->post(route('login.store'), [
++        'facility_code' => demoUser($username)->facility->code, 'branch_code' => $branch,
++        'username' => $username, 'password' => '1234',
++    ]);
++}
++
++it('refuses login to a branch the user is not assigned to', function () {
++    loginTo($this, 'demo.nurse', 'EAST')->assertSessionHasErrors('branch_code');
++    $this->assertGuest();
++
++    loginTo($this, 'demo.nurse', 'MAIN')->assertSessionHasNoErrors();
++    $this->assertAuthenticated();
++});
++
++it('ends a session when access is removed and hides records of other branches', function () {
++    $visit = Visit::withoutGlobalScopes()->firstOrFail();
++
++    $this->actingAs(demoUser('demo.nurse'))->withSession(['branch_id' => demoBranch('EAST')->id])
++        ->get(route('dashboard'))->assertRedirect(route('login'));
++    $this->assertGuest();
++
++    session()->flush();
++    $this->actingAs(demoUser('demo.admin'))->withSession(['branch_id' => demoBranch('EAST')->id])
++        ->get(route('visits.consultations.show', $visit))->assertNotFound();
++});
++
++it('lets only an administrator change access, with safeguards', function () {
++    $admin = demoUser('demo.admin');
++    $nurse = demoUser('demo.nurse');
++    $save = fn (User $actor, User $target, bool $all, array $ids) => $this->actingAs($actor)
++        ->withSession(['branch_id' => demoBranch('MAIN')->id])
++        ->put(route('branch-access.update'), ['users' => [['id' => $target->id, 'all_branches' => $all, 'branch_ids' => $ids]]]);
++
++    $save($nurse, $nurse, true, [])->assertForbidden();
++    $save($admin, $nurse, false, [])->assertSessionHasErrors('users');
++    $save($admin, $admin, false, [demoBranch('EAST')->id])->assertSessionHasErrors('users');
++    $save($admin, $nurse, false, [demoBranch('EAST')->id])->assertSessionHasNoErrors();
++
++    expect($nurse->refresh()->canAccessBranch(demoBranch('EAST')->id))->toBeTrue()
++        ->and($nurse->canAccessBranch(demoBranch('MAIN')->id))->toBeFalse();
++});
+-- 
+2.43.0
+

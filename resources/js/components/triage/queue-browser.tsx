@@ -7,10 +7,14 @@ import { cn } from '@/lib/utils';
 
 export function QueueBrowser({
     entries,
+    total,
+    showRoom,
     selectedEntryId,
     onSelect,
 }: {
     entries: TriageQueueEntry[];
+    total: number;
+    showRoom: boolean;
     selectedEntryId: string | null;
     onSelect: (entryId: string) => void;
 }) {
@@ -30,9 +34,7 @@ export function QueueBrowser({
             <div className="grid gap-3 border-b p-4">
                 <h2 className="flex items-baseline justify-between font-semibold">
                     Waiting here
-                    <span className="text-2xl tabular-nums">
-                        {entries.length}
-                    </span>
+                    <span className="text-2xl tabular-nums">{total}</span>
                 </h2>
                 <div className="relative">
                     <Label htmlFor="triage-search" className="sr-only">
@@ -56,7 +58,7 @@ export function QueueBrowser({
             {visible.length === 0 ? (
                 <p className="p-6 text-center text-sm text-muted-foreground">
                     {entries.length === 0
-                        ? 'No patients are assigned to this room.'
+                        ? 'No patients are here yet.'
                         : 'No patients match your search.'}
                 </p>
             ) : (
@@ -81,6 +83,11 @@ export function QueueBrowser({
                                     <span className="text-xs text-muted-foreground tabular-nums">
                                         {entry.patient.patient_number}
                                     </span>
+                                    {showRoom && entry.room && (
+                                        <span className="text-xs font-medium">
+                                            {entry.room}
+                                        </span>
+                                    )}
                                     {entry.from_room && (
                                         <span className="text-xs text-muted-foreground">
                                             From {entry.from_room}
