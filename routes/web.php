@@ -125,6 +125,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('setup/stock/receive', [SetupController::class, 'receive'])->name('setup.stock.receive');
     Route::post('setup/stock/{batch}/count', [SetupController::class, 'count'])->name('setup.stock.count');
     Route::post('setup/{list}/{id?}', [SetupController::class, 'save'])->name('setup.save');
+    Route::delete('setup/rooms/{id}', [SetupController::class, 'destroyRoom'])->name('setup.rooms.destroy');
     Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
     Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
     Route::get('users', [UserController::class, 'index'])->name('users.index');

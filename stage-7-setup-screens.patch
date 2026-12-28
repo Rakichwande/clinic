@@ -1,0 +1,819 @@
+From df272a9da2ab4cd685689f793ba123043f8b5ec5 Mon Sep 17 00:00:00 2001
+From: "Claude (AI assistant)" <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 12:11:36 +0000
+Subject: [PATCH] Add administrator setup screens and a first-run clinic:setup
+ command
+
+---
+ app/Actions/Setup/SaveSetupRecord.php    |  87 +++++++
+ app/Actions/Setup/SetupLists.php         |  77 ++++++
+ app/Console/Commands/SetupClinic.php     |  72 ++++++
+ app/Http/Controllers/SetupController.php | 110 ++++++++
+ resources/js/components/app-sidebar.tsx  |   5 +
+ resources/js/pages/setup/index.tsx       | 309 +++++++++++++++++++++++
+ routes/web.php                           |   5 +
+ tests/Feature/Setup/SetupTest.php        |  63 +++++
+ 8 files changed, 728 insertions(+)
+ create mode 100644 app/Actions/Setup/SaveSetupRecord.php
+ create mode 100644 app/Actions/Setup/SetupLists.php
+ create mode 100644 app/Console/Commands/SetupClinic.php
+ create mode 100644 app/Http/Controllers/SetupController.php
+ create mode 100644 resources/js/pages/setup/index.tsx
+ create mode 100644 tests/Feature/Setup/SetupTest.php
+
+diff --git a/app/Actions/Setup/SaveSetupRecord.php b/app/Actions/Setup/SaveSetupRecord.php
+new file mode 100644
+index 0000000..065fc1b
+--- /dev/null
++++ b/app/Actions/Setup/SaveSetupRecord.php
+@@ -0,0 +1,87 @@
++<?php
++
++namespace App\Actions\Setup;
++
++use App\Actions\Audit\RecordAuditEvent;
++use App\Models\Price;
++use App\Models\QueueEntry;
++use App\Models\Service;
++use App\Models\User;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Http\Request;
++use Illuminate\Support\Carbon;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Validation\ValidationException;
++
++class SaveSetupRecord
++{
++    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
++
++    /** @param  array<string, mixed>  $data */
++    public function handle(User $actor, string $list, Model $record, array $data, Request $request): void
++    {
++        DB::transaction(function () use ($actor, $list, $record, $data, $request): void {
++            if ($list === 'rooms' && $record->exists && ! $data['is_active'] && QueueEntry::withoutGlobalScopes()
++                ->where('room_id', $record->getKey())->where('status', '!=', 'completed')->exists()) {
++                throw ValidationException::withMessages(['is_active' => 'Move the patients out of this room first.']);
++            }
++
++            if ($list === 'prices') {
++                $record = $this->price($actor, $data);
++            } else {
++                $record->forceFill(['facility_id' => $actor->facility_id, ...$data]);
++
++                // A medicine is billed through a service of its own, which is what gets priced.
++                if ($list === 'products' && $record->getAttribute('service_id') === null) {
++                    $service = Service::withoutGlobalScopes()->firstOrCreate(
++                        ['facility_id' => $actor->facility_id, 'code' => 'MED-'.$record->getAttribute('code')],
++                        ['name' => trim($record->getAttribute('name').' '.$record->getAttribute('strength')), 'category' => 'medicine', 'is_active' => true],
++                    );
++                    $record->forceFill(['service_id' => $service->id]);
++                }
++
++                $record->save();
++            }
++
++            $this->recordAuditEvent->handle($actor, "setup.{$list}_saved", $request, $record, ['values' => $data]);
++        });
++    }
++
++    /**
++     * A new price takes over from its start date; earlier rows are closed, not rewritten.
++     *
++     * @param  array<string, mixed>  $data
++     */
++    private function price(User $actor, array $data): Price
++    {
++        $start = Carbon::parse($data['effective_from'])->startOfDay();
++        $rows = Price::withoutGlobalScopes()
++            ->where('facility_id', $actor->facility_id)
++            ->where('service_id', $data['service_id'])
++            ->where('payer_id', $data['payer_id'] ?? null)
++            ->where('currency', $data['currency'])
++            ->lockForUpdate()
++            ->get();
++        $price = $rows->first(fn (Price $row) => $row->effective_from !== null && Carbon::parse($row->effective_from)->isSameDay($start))
++            ?? new Price;
++
++        foreach ($rows as $row) {
++            $from = $row->effective_from === null ? null : Carbon::parse($row->effective_from);
++
++            if (($from === null || $from->lt($start)) && ($row->effective_to === null || Carbon::parse($row->effective_to)->gte($start))) {
++                $row->forceFill(['effective_to' => $start->copy()->subDay()->toDateString()])->save();
++            }
++        }
++
++        $next = $rows->filter(fn (Price $row) => $row->effective_from !== null && Carbon::parse($row->effective_from)->gt($start))
++            ->sortBy('effective_from')->first();
++
++        $price->forceFill([
++            'facility_id' => $actor->facility_id,
++            ...$data,
++            'effective_to' => $next === null ? null : Carbon::parse($next->effective_from)->subDay()->toDateString(),
++        ])->save();
++
++        return $price;
++    }
++}
+diff --git a/app/Actions/Setup/SetupLists.php b/app/Actions/Setup/SetupLists.php
+new file mode 100644
+index 0000000..7738e05
+--- /dev/null
++++ b/app/Actions/Setup/SetupLists.php
+@@ -0,0 +1,77 @@
++<?php
++
++namespace App\Actions\Setup;
++
++use App\Models\Branch;
++use App\Models\Payer;
++use App\Models\Price;
++use App\Models\Product;
++use App\Models\Room;
++use App\Models\Service;
++use App\Models\TestComponent;
++use Illuminate\Validation\Rule;
++
++/** What each Setup tab holds. Fields marked fixed cannot change once saved, because old records rely on them. */
++class SetupLists
++{
++    public const MODELS = [
++        'branches' => Branch::class, 'rooms' => Room::class, 'services' => Service::class, 'payers' => Payer::class,
++        'prices' => Price::class, 'products' => Product::class, 'lab_fields' => TestComponent::class,
++    ];
++
++    /** @return array<string, array{title: string, fields: array<string, array<string, mixed>>}> */
++    public function for(string $facilityId): array
++    {
++        $options = fn (string $model, ?string $category = null): array => $model::withoutGlobalScopes()
++            ->where('facility_id', $facilityId)
++            ->when($category, fn ($query) => $query->where('category', $category))
++            ->orderBy('name')->pluck('name', 'id')->all();
++        $same = fn (array $values): array => array_combine($values, array_map(fn ($value) => ucfirst($value), $values));
++        $exists = fn (string $table) => Rule::exists($table, 'id')->where('facility_id', $facilityId);
++        $text = fn (string $label, bool $required = true) => ['label' => $label, 'type' => 'text', 'rules' => [$required ? 'required' : 'nullable', 'string', 'max:255']];
++        $number = fn (string $label, bool $required = false) => ['label' => $label, 'type' => 'number', 'rules' => [$required ? 'required' : 'nullable', 'numeric', 'min:0', 'max:99999999']];
++        $pick = fn (string $label, array $choices, bool $fixed = false) => ['label' => $label, 'type' => 'select', 'options' => $choices, 'fixed' => $fixed, 'rules' => ['required', Rule::in(array_keys($choices))]];
++        $code = ['label' => 'Code', 'type' => 'text', 'fixed' => true, 'unique' => true, 'rules' => ['required', 'string', 'max:64']];
++        $active = ['label' => 'Active', 'type' => 'checkbox', 'rules' => ['required', 'boolean']];
++        $link = fn (string $label, string $table, array $choices) => ['label' => $label, 'type' => 'select', 'options' => $choices, 'fixed' => true, 'rules' => ['required', $exists($table)]];
++
++        return [
++            'branches' => ['title' => 'Branches', 'fields' => ['code' => $code, 'name' => $text('Name')]],
++            'rooms' => ['title' => 'Rooms', 'fields' => [
++                'branch_id' => $link('Branch', 'branches', $options(Branch::class)),
++                'name' => $text('Name'),
++                'type' => $pick('Type', $same(['reception', 'triage', 'consultation', 'laboratory', 'billing', 'pharmacy']), true),
++                'is_active' => $active,
++            ]],
++            'services' => ['title' => 'Services', 'fields' => [
++                'code' => $code, 'name' => $text('Name'),
++                'category' => $pick('Kind', $same(['consultation', 'laboratory', 'procedure', 'medicine']), true),
++                'is_active' => $active,
++            ]],
++            'payers' => ['title' => 'Payers and insurers', 'fields' => [
++                'code' => $code, 'name' => $text('Name'),
++                'type' => $pick('Pays by', ['cash' => 'Cash', 'sponsor' => 'Insurer or sponsor'], true),
++                'is_active' => $active,
++            ]],
++            'prices' => ['title' => 'Prices', 'fields' => [
++                'service_id' => $link('Service or medicine', 'services', $options(Service::class)),
++                'payer_id' => ['label' => 'Payer (blank is the normal price)', 'type' => 'select', 'options' => $options(Payer::class), 'rules' => ['nullable', $exists('payers')]],
++                'currency' => $pick('Currency', ['SSP' => 'SSP', 'USD' => 'USD']),
++                'amount' => $number('Price', true),
++                'effective_from' => ['label' => 'Starts on', 'type' => 'date', 'rules' => ['required', 'date_format:Y-m-d', 'after_or_equal:today']],
++            ]],
++            'products' => ['title' => 'Medicines', 'fields' => [
++                'code' => $code, 'name' => $text('Name'), 'strength' => $text('Strength', false),
++                'dosage_form' => $text('Form', false), 'unit' => $text('Unit sold'),
++                'reorder_level' => $number('Reorder at', true), 'is_active' => $active,
++            ]],
++            'lab_fields' => ['title' => 'Lab result fields', 'fields' => [
++                'service_id' => $link('Lab test', 'services', $options(Service::class, 'laboratory')),
++                'name' => $text('Result name'), 'unit' => $text('Unit', false),
++                'reference_range' => $text('Normal range (text)', false),
++                'lower_limit' => $number('Lowest normal'), 'upper_limit' => $number('Highest normal'),
++                'sort_order' => $number('Order', true), 'is_active' => $active,
++            ]],
++        ];
++    }
++}
+diff --git a/app/Console/Commands/SetupClinic.php b/app/Console/Commands/SetupClinic.php
+new file mode 100644
+index 0000000..bd9ce8d
+--- /dev/null
++++ b/app/Console/Commands/SetupClinic.php
+@@ -0,0 +1,72 @@
++<?php
++
++namespace App\Console\Commands;
++
++use App\Models\Branch;
++use App\Models\Facility;
++use App\Models\Role;
++use App\Models\User;
++use Illuminate\Console\Command;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Validator;
++use Illuminate\Support\Str;
++
++class SetupClinic extends Command
++{
++    protected $signature = 'clinic:setup {--facility=} {--facility-code=} {--branch=} {--branch-code=} {--admin=} {--username=} {--password=}';
++
++    protected $description = 'Create a new clinic: facility, first branch, standard roles and an administrator';
++
++    private const ROLES = [
++        Role::ADMIN => [],
++        'Receptionist' => ['patients.view', 'patients.create', 'visits.create', 'charges.create', 'queue.view', 'queue.send'],
++        'Triage Nurse' => ['triage.view', 'triage.record', 'queue.view'],
++        'Doctor' => ['consultations.view', 'consultations.record', 'orders.create', 'prescriptions.create', 'queue.view'],
++        'Lab Technician' => ['laboratory.view', 'laboratory.collect', 'laboratory.results.enter', 'laboratory.results.approve', 'orders.create', 'queue.view'],
++        'Cashier' => ['billing.view', 'billing.create_invoice', 'billing.take_payment', 'billing.void_item', 'billing.shift.open', 'billing.shift.close'],
++        'Pharmacist' => ['pharmacy.view', 'pharmacy.dispense', 'queue.view'],
++    ];
++
++    public function handle(): int
++    {
++        $ask = fn (string $option, string $question): string => trim((string) ($this->option($option) ?? $this->ask($question)));
++        $data = [
++            'facility' => $ask('facility', 'Clinic name'),
++            'facility_code' => Str::upper($ask('facility-code', 'Clinic code used at login')),
++            'branch' => $ask('branch', 'First branch name'),
++            'branch_code' => Str::upper($ask('branch-code', 'Branch code used at login')),
++            'admin' => $ask('admin', 'Administrator full name'),
++            'username' => Str::lower($ask('username', 'Administrator username')),
++            'password' => (string) ($this->option('password') ?? $this->secret('Administrator password (8 or more characters)')),
++        ];
++        $validator = Validator::make($data, [
++            'facility' => 'required|max:255', 'facility_code' => 'required|max:64|unique:facilities,code',
++            'branch' => 'required|max:255', 'branch_code' => 'required|max:64',
++            'admin' => 'required|max:255', 'username' => 'required|max:255|regex:/^[a-z0-9_.-]+$/', 'password' => 'required|min:8',
++        ]);
++
++        if ($validator->fails()) {
++            foreach ($validator->errors()->all() as $message) {
++                $this->error($message);
++            }
++
++            return self::FAILURE;
++        }
++
++        DB::transaction(function () use ($data): void {
++            $facility = Facility::query()->create(['name' => $data['facility'], 'code' => $data['facility_code']]);
++            Branch::withoutGlobalScopes()->create(['facility_id' => $facility->id, 'code' => $data['branch_code'], 'name' => $data['branch']]);
++            $roles = collect(self::ROLES)->map(fn (array $permissions, string $name) => Role::withoutGlobalScopes()->create([
++                'facility_id' => $facility->id, 'name' => $name, 'permissions' => $permissions,
++            ]));
++            User::query()->create([
++                'facility_id' => $facility->id, 'role_id' => $roles[Role::ADMIN]->id, 'name' => $data['admin'],
++                'username' => $data['username'], 'password' => $data['password'], 'is_active' => true, 'all_branches' => true,
++            ]);
++        });
++
++        $this->info('Clinic created. Sign in, then open Setup to add rooms, services, prices and medicines.');
++
++        return self::SUCCESS;
++    }
++}
+diff --git a/app/Http/Controllers/SetupController.php b/app/Http/Controllers/SetupController.php
+new file mode 100644
+index 0000000..77bf1fb
+--- /dev/null
++++ b/app/Http/Controllers/SetupController.php
+@@ -0,0 +1,110 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Actions\Pharmacy\AdjustStock;
++use App\Actions\Pharmacy\ReceiveStock;
++use App\Actions\Setup\SaveSetupRecord;
++use App\Actions\Setup\SetupLists;
++use App\Models\Batch;
++use App\Models\User;
++use Illuminate\Database\Eloquent\Model;
++use Illuminate\Http\RedirectResponse;
++use Illuminate\Http\Request;
++use Illuminate\Validation\Rule;
++use Inertia\Inertia;
++use Inertia\Response;
++
++class SetupController extends Controller
++{
++    public function index(Request $request, SetupLists $lists): Response
++    {
++        $facilityId = $this->admin($request)->facility_id;
++        $definitions = $lists->for($facilityId);
++        $tab = (string) $request->query('tab', 'branches');
++        $tab = $tab === 'stock' || isset($definitions[$tab]) ? $tab : 'branches';
++        $fields = $definitions[$tab]['fields'] ?? [];
++
++        return Inertia::render('setup/index', [
++            'tab' => $tab,
++            'tabs' => [...array_map(fn ($list) => $list['title'], $definitions), 'stock' => 'Stock'],
++            'fields' => collect($fields)->map(fn (array $field, string $name) => [
++                'name' => $name, 'label' => $field['label'], 'type' => $field['type'],
++                'options' => (object) ($field['options'] ?? []), 'fixed' => $field['fixed'] ?? false,
++            ])->values(),
++            'rows' => $tab === 'stock' ? [] : SetupLists::MODELS[$tab]::withoutGlobalScopes()
++                ->where('facility_id', $facilityId)
++                ->orderByDesc('created_at')->limit(500)->get()
++                ->map(fn (Model $row): array => ['id' => $row->getKey(), ...collect($fields)->keys()->mapWithKeys(fn (string $name) => [
++                    $name => $name === 'effective_from' ? substr((string) $row->getAttribute($name), 0, 10) : $row->getAttribute($name),
++                ])->all()]),
++            'products' => $tab === 'stock' ? SetupLists::MODELS['products']::withoutGlobalScopes()
++                ->where('facility_id', $facilityId)->where('is_active', true)->orderBy('name')->pluck('name', 'id') : (object) [],
++            'batches' => $tab === 'stock' ? Batch::withoutGlobalScopes()->where('facility_id', $facilityId)
++                ->with('product:id,facility_id,name')->orderBy('expiry_date')->get()
++                ->map(fn (Batch $batch): array => [
++                    'id' => $batch->id, 'product' => $batch->product->name, 'batch_number' => $batch->batch_number,
++                    'expiry_date' => $batch->expiry_date->toDateString(), 'quantity' => (string) $batch->quantity_on_hand,
++                ]) : [],
++        ]);
++    }
++
++    public function save(Request $request, SetupLists $lists, SaveSetupRecord $action, string $list, ?string $id = null): RedirectResponse
++    {
++        $actor = $this->admin($request);
++        $definitions = $lists->for($actor->facility_id);
++        abort_unless(isset($definitions[$list]) && ($id === null || $list !== 'prices'), 404);
++        $model = SetupLists::MODELS[$list];
++        $record = $id === null ? new $model : $model::withoutGlobalScopes()->where('facility_id', $actor->facility_id)->findOrFail($id);
++        $rules = [];
++
++        foreach ($definitions[$list]['fields'] as $name => $field) {
++            if ($id !== null && ($field['fixed'] ?? false)) {
++                continue;
++            }
++
++            $rules[$name] = ($field['unique'] ?? false)
++                ? [...$field['rules'], Rule::unique($record->getTable(), $name)->where('facility_id', $actor->facility_id)]
++                : $field['rules'];
++        }
++
++        $action->handle($actor, $list, $record, $request->validate($rules), $request);
++
++        return $this->back($list, 'Saved.');
++    }
++
++    public function receive(Request $request, ReceiveStock $action): RedirectResponse
++    {
++        $action->handle($this->admin($request), array_map(
++            fn ($value) => is_numeric($value) ? (string) $value : $value,
++            $request->only(['product_id', 'batch_number', 'expiry_date', 'quantity', 'unit_cost', 'reason']),
++        ), $request);
++
++        return $this->back('stock', 'Stock received.');
++    }
++
++    public function count(Request $request, string $batch, AdjustStock $action): RedirectResponse
++    {
++        $actor = $this->admin($request);
++        $action->handle($actor, Batch::withoutGlobalScopes()->where('facility_id', $actor->facility_id)->findOrFail($batch), [
++            'quantity_on_hand' => (string) $request->input('quantity_on_hand'),
++            'reason' => $request->input('reason'),
++        ], $request);
++
++        return $this->back('stock', 'Stock count recorded.');
++    }
++
++    private function admin(Request $request): User
++    {
++        abort_unless($request->user()->hasPermissionTo('setup.manage'), 403);
++
++        return $request->user();
++    }
++
++    private function back(string $tab, string $message): RedirectResponse
++    {
++        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
++
++        return to_route('setup.index', ['tab' => $tab]);
++    }
++}
+diff --git a/resources/js/components/app-sidebar.tsx b/resources/js/components/app-sidebar.tsx
+index 131dc94..c93cffa 100644
+--- a/resources/js/components/app-sidebar.tsx
++++ b/resources/js/components/app-sidebar.tsx
+@@ -120,6 +120,11 @@ export function AppSidebar() {
+             : []),
+         ...(auth.isAdmin
+             ? [
++                  {
++                      title: 'Setup',
++                      href: '/setup',
++                      icon: ClipboardList,
++                  },
+                   {
+                       title: 'Branch access',
+                       href: '/branch-access',
+diff --git a/resources/js/pages/setup/index.tsx b/resources/js/pages/setup/index.tsx
+new file mode 100644
+index 0000000..95f1503
+--- /dev/null
++++ b/resources/js/pages/setup/index.tsx
+@@ -0,0 +1,309 @@
++import { Head, Link, router, usePage } from '@inertiajs/react';
++import { useState } from 'react';
++import type { FormEvent } from 'react';
++import InputError from '@/components/input-error';
++import { Button } from '@/components/ui/button';
++
++type Value = string | number | boolean | null;
++type Field = {
++    name: string;
++    label: string;
++    type: string;
++    options: Record<string, string>;
++    fixed: boolean;
++};
++type Row = { id: string; [key: string]: Value };
++type Batch = {
++    id: string;
++    product: string;
++    batch_number: string;
++    expiry_date: string;
++    quantity: string;
++};
++
++const box = 'h-9 rounded-md border border-input bg-background px-3 text-sm';
++
++function RecordForm({
++    url,
++    fields,
++    row,
++    onDone,
++}: {
++    url: string;
++    fields: Field[];
++    row: Row | null;
++    onDone: () => void;
++}) {
++    const errors = usePage().props.errors as Record<string, string>;
++    const [busy, setBusy] = useState(false);
++
++    function submit(event: FormEvent<HTMLFormElement>) {
++        event.preventDefault();
++        const form = event.currentTarget;
++        const data: Record<string, string | boolean> = {};
++
++        for (const field of fields) {
++            const input = form.elements.namedItem(field.name) as
++                | HTMLInputElement
++                | HTMLSelectElement
++                | null;
++
++            if (input) {
++                data[field.name] =
++                    field.type === 'checkbox'
++                        ? (input as HTMLInputElement).checked
++                        : input.value;
++            }
++        }
++
++        router.post(url, data, {
++            preserveScroll: true,
++            preserveState: true,
++            onStart: () => setBusy(true),
++            onFinish: () => setBusy(false),
++            onSuccess: () => {
++                form.reset();
++                onDone();
++            },
++        });
++    }
++
++    return (
++        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-3">
++            {fields.map((field) => {
++                const value = row?.[field.name];
++                const locked = row !== null && field.fixed;
++
++                return (
++                    <label key={field.name} className="grid gap-1 text-sm">
++                        {field.label}
++                        {field.type === 'select' ? (
++                            <select
++                                name={field.name}
++                                defaultValue={String(value ?? '')}
++                                disabled={locked}
++                                className={box}
++                            >
++                                <option value="">Select…</option>
++                                {Object.entries(field.options).map(
++                                    ([key, label]) => (
++                                        <option key={key} value={key}>
++                                            {label}
++                                        </option>
++                                    ),
++                                )}
++                            </select>
++                        ) : field.type === 'checkbox' ? (
++                            <input
++                                type="checkbox"
++                                name={field.name}
++                                defaultChecked={
++                                    row === null ? true : Boolean(value)
++                                }
++                                className="size-4"
++                            />
++                        ) : (
++                            <input
++                                type={field.type}
++                                step="any"
++                                name={field.name}
++                                defaultValue={String(value ?? '')}
++                                disabled={locked}
++                                className={box}
++                            />
++                        )}
++                        <InputError message={errors[field.name]} />
++                    </label>
++                );
++            })}
++            <Button className="self-end" disabled={busy}>
++                {row ? 'Save changes' : 'Add'}
++            </Button>
++        </form>
++    );
++}
++
++export default function Setup({
++    tab,
++    tabs,
++    fields,
++    rows,
++    products,
++    batches,
++}: {
++    tab: string;
++    tabs: Record<string, string>;
++    fields: Field[];
++    rows: Row[];
++    products: Record<string, string>;
++    batches: Batch[];
++}) {
++    const [editing, setEditing] = useState<Row | null>(null);
++    const [search, setSearch] = useState('');
++    const show = (field: Field, value: Value) =>
++        field.type === 'checkbox'
++            ? value
++                ? 'Yes'
++                : 'No'
++            : (field.options[String(value)] ?? value ?? '—');
++    const shown = rows.filter((row) =>
++        fields
++            .map((field) => show(field, row[field.name]))
++            .join(' ')
++            .toLowerCase()
++            .includes(search.toLowerCase()),
++    );
++    const receive: Field[] = [
++        ['product_id', 'Medicine', 'select'],
++        ['batch_number', 'Batch number', 'text'],
++        ['expiry_date', 'Expiry date', 'date'],
++        ['quantity', 'Quantity received', 'number'],
++        ['unit_cost', 'Cost per unit', 'number'],
++        ['reason', 'Note', 'text'],
++    ].map(([name, label, type]) => ({
++        name,
++        label,
++        type,
++        options: products,
++        fixed: false,
++    }));
++
++    return (
++        <div className="grid gap-4 p-4">
++            <Head title="Setup" />
++            <h1 className="text-xl font-semibold">Setup</h1>
++            <nav className="flex flex-wrap gap-2">
++                {Object.entries(tabs).map(([key, title]) => (
++                    <Button
++                        key={key}
++                        asChild
++                        size="sm"
++                        variant={key === tab ? 'default' : 'outline'}
++                    >
++                        <Link
++                            href={`/setup?tab=${key}`}
++                            onClick={() => setEditing(null)}
++                        >
++                            {title}
++                        </Link>
++                    </Button>
++                ))}
++            </nav>
++
++            {tab === 'stock' ? (
++                <>
++                    <h2 className="font-semibold">Receive stock</h2>
++                    <RecordForm
++                        url="/setup/stock/receive"
++                        fields={receive}
++                        row={null}
++                        onDone={() => {}}
++                    />
++                    <h2 className="font-semibold">Correct a stock count</h2>
++                    {batches.map((batch) => (
++                        <details key={batch.id} className="text-sm">
++                            <summary>
++                                {batch.product} · {batch.batch_number} · expires{' '}
++                                {batch.expiry_date} · {batch.quantity} in stock
++                            </summary>
++                            <RecordForm
++                                url={`/setup/stock/${batch.id}/count`}
++                                fields={[
++                                    {
++                                        name: 'quantity_on_hand',
++                                        label: 'Counted quantity',
++                                        type: 'number',
++                                        options: {},
++                                        fixed: false,
++                                    },
++                                    {
++                                        name: 'reason',
++                                        label: 'Reason',
++                                        type: 'text',
++                                        options: {},
++                                        fixed: false,
++                                    },
++                                ]}
++                                row={null}
++                                onDone={() => {}}
++                            />
++                        </details>
++                    ))}
++                </>
++            ) : (
++                <>
++                    {tab === 'prices' && (
++                        <p className="text-sm text-muted-foreground">
++                            To change a price, add a new one with its start
++                            date. Old bills stay as they were.
++                        </p>
++                    )}
++                    <RecordForm
++                        key={`${tab}-${editing?.id ?? 'new'}`}
++                        url={`/setup/${tab}${editing ? `/${editing.id}` : ''}`}
++                        fields={fields}
++                        row={editing}
++                        onDone={() => setEditing(null)}
++                    />
++                    {editing && (
++                        <Button
++                            variant="ghost"
++                            className="justify-self-start"
++                            onClick={() => setEditing(null)}
++                        >
++                            Cancel editing
++                        </Button>
++                    )}
++                    <input
++                        aria-label="Search this list"
++                        placeholder="Search this list"
++                        value={search}
++                        onChange={(event) => setSearch(event.target.value)}
++                        className={`${box} max-w-xs`}
++                    />
++                    <div className="overflow-x-auto rounded-md border">
++                        <table className="w-full text-left text-sm">
++                            <thead>
++                                <tr className="border-b">
++                                    {fields.map((field) => (
++                                        <th key={field.name} className="p-2">
++                                            {field.label}
++                                        </th>
++                                    ))}
++                                    <th />
++                                </tr>
++                            </thead>
++                            <tbody>
++                                {shown.map((row) => (
++                                    <tr key={row.id} className="border-b">
++                                        {fields.map((field) => (
++                                            <td
++                                                key={field.name}
++                                                className="p-2"
++                                            >
++                                                {show(field, row[field.name])}
++                                            </td>
++                                        ))}
++                                        <td className="p-2">
++                                            {tab !== 'prices' && (
++                                                <Button
++                                                    variant="ghost"
++                                                    size="sm"
++                                                    onClick={() =>
++                                                        setEditing(row)
++                                                    }
++                                                >
++                                                    Edit
++                                                </Button>
++                                            )}
++                                        </td>
++                                    </tr>
++                                ))}
++                            </tbody>
++                        </table>
++                    </div>
++                </>
++            )}
++        </div>
++    );
++}
+diff --git a/routes/web.php b/routes/web.php
+index 7e7e876..5f32bc5 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -15,6 +15,7 @@
+ use App\Http\Controllers\PharmacyController;
+ use App\Http\Controllers\PrescriptionController;
+ use App\Http\Controllers\QueueController;
++use App\Http\Controllers\SetupController;
+ use App\Http\Controllers\TriageController;
+ use App\Http\Controllers\UserController;
+ use App\Http\Controllers\VisitController;
+@@ -120,6 +121,10 @@
+     Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
+         ->name('billing.payments.receipt');
+ 
++    Route::get('setup', [SetupController::class, 'index'])->name('setup.index');
++    Route::post('setup/stock/receive', [SetupController::class, 'receive'])->name('setup.stock.receive');
++    Route::post('setup/stock/{batch}/count', [SetupController::class, 'count'])->name('setup.stock.count');
++    Route::post('setup/{list}/{id?}', [SetupController::class, 'save'])->name('setup.save');
+     Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
+     Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
+     Route::get('users', [UserController::class, 'index'])->name('users.index');
+diff --git a/tests/Feature/Setup/SetupTest.php b/tests/Feature/Setup/SetupTest.php
+new file mode 100644
+index 0000000..1aeb9dd
+--- /dev/null
++++ b/tests/Feature/Setup/SetupTest.php
+@@ -0,0 +1,63 @@
++<?php
++
++use App\Models\Price;
++use App\Models\Product;
++use App\Models\Room;
++use App\Models\Service;
++use App\Models\User;
++
++beforeEach(function () {
++    $this->artisan('clinic:setup', [
++        '--facility' => 'New Clinic', '--facility-code' => 'NEW', '--branch' => 'Main', '--branch-code' => 'MAIN',
++        '--admin' => 'First Admin', '--username' => 'first.admin', '--password' => 'long-password',
++    ])->assertSuccessful();
++    $this->post(route('login.store'), [
++        'facility_code' => 'NEW', 'branch_code' => 'MAIN', 'username' => 'first.admin', 'password' => 'long-password',
++    ])->assertSessionHasNoErrors();
++    $this->branch = session('branch_id');
++});
++
++function setupSave(object $test, string $list, array $data, ?string $id = null): object
++{
++    return $test->post(route('setup.save', array_filter([$list, $id])), $data);
++}
++
++it('sets up rooms, a medicine, its price and its stock without seeders', function () {
++    setupSave($this, 'rooms', ['branch_id' => $this->branch, 'name' => 'Pharmacy', 'type' => 'pharmacy', 'is_active' => true])->assertSessionHasNoErrors();
++    setupSave($this, 'products', [
++        'code' => 'AMOX', 'name' => 'Amoxicillin', 'strength' => '500 mg', 'dosage_form' => 'capsule',
++        'unit' => 'capsule', 'reorder_level' => 10, 'is_active' => true,
++    ])->assertSessionHasNoErrors();
++    $product = Product::withoutGlobalScopes()->where('code', 'AMOX')->firstOrFail();
++
++    foreach ([['20.00', now()->toDateString()], ['30.00', now()->addWeek()->toDateString()]] as [$amount, $from]) {
++        setupSave($this, 'prices', ['service_id' => $product->service_id, 'currency' => 'SSP', 'amount' => $amount, 'effective_from' => $from])
++            ->assertSessionHasNoErrors();
++    }
++
++    $this->post(route('setup.stock.receive'), [
++        'product_id' => $product->id, 'batch_number' => 'B1', 'expiry_date' => now()->addYear()->toDateString(), 'quantity' => 100,
++    ])->assertSessionHasNoErrors();
++
++    expect(Room::withoutGlobalScopes()->count())->toBe(1)
++        ->and(Price::withoutGlobalScopes()->orderBy('effective_from')->pluck('amount')->all())->toEqual(['20.00', '30.00'])
++        ->and(Price::withoutGlobalScopes()->orderBy('effective_from')->first()->effective_to)->not->toBeNull()
++        ->and((float) $product->batches()->withoutGlobalScopes()->value('quantity_on_hand'))->toBe(100.0);
++    $this->get(route('setup.index', ['tab' => 'stock']))->assertOk();
++});
++
++it('keeps fixed fields fixed and refuses duplicates', function () {
++    $data = ['code' => 'CONS', 'name' => 'Consultation', 'category' => 'consultation', 'is_active' => true];
++    setupSave($this, 'services', $data)->assertSessionHasNoErrors();
++    setupSave($this, 'services', $data)->assertSessionHasErrors('code');
++    $id = Service::withoutGlobalScopes()->value('id');
++    setupSave($this, 'services', [...$data, 'name' => 'Visit fee', 'category' => 'procedure'], $id)->assertSessionHasNoErrors();
++
++    expect(Service::withoutGlobalScopes()->first())->name->toBe('Visit fee')->category->toBe('consultation');
++});
++
++it('is closed to non-administrators', function () {
++    $user = User::factory()->create();
++
++    $this->actingAs($user)->withSession(['branch_id' => null])->get(route('setup.index'))->assertForbidden();
++});
+-- 
+2.43.0
+

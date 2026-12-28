@@ -8,20 +8,28 @@ import { PatientBanner } from '@/components/triage/patient-banner';
 import { ProcedureForm } from '@/components/triage/procedure-form';
 import { QueueBrowser } from '@/components/triage/queue-browser';
 import { VitalsForm } from '@/components/triage/vitals-form';
-import type { PaginatedQueue } from '@/components/triage/types';
+import type { PaginatedQueue, TriageRoom } from '@/components/triage/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { index as queueIndex } from '@/routes/queue';
+import { index as setupIndex } from '@/routes/setup';
 import { index as consultationsIndex } from '@/routes/consultations';
 import { index as triageIndex } from '@/routes/triage';
 
 export default function TriageIndex({
     queueEntries,
+    triageRooms,
+    selectedRoomId,
+    canManageRooms,
     consultationRooms,
     procedureServices,
     canRecordVitals,
     canViewConsultations,
 }: {
     queueEntries: PaginatedQueue;
+    triageRooms: TriageRoom[];
+    selectedRoomId: string | null;
+    canManageRooms: boolean;
     consultationRooms: Array<{ id: string; name: string }>;
     procedureServices: Array<{ id: string; name: string }>;
     canRecordVitals: boolean;
@@ -30,6 +38,15 @@ export default function TriageIndex({
     const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
     const selectedEntry =
         queueEntries.data.find((entry) => entry.id === selectedEntryId) ?? null;
+    const tabs = [
+        {
+            id: null,
+            name: 'All rooms',
+            patients: triageRooms.reduce((sum, room) => sum + room.patients, 0),
+        },
+        ...triageRooms,
+    ];
+    const total = tabs.find((tab) => tab.id === selectedRoomId)?.patients ?? 0;
 
     return (
         <>
@@ -40,20 +57,77 @@ export default function TriageIndex({
                     title="Triage"
                     description="Select a patient, then record their measurements."
                     actions={
-                        canViewConsultations && (
-                            <Button variant="outline" asChild>
-                                <Link href={consultationsIndex()}>
-                                    Doctor consultation queue
-                                </Link>
-                            </Button>
-                        )
+                        <div className="flex flex-wrap gap-2">
+                            {canManageRooms && (
+                                <Button variant="outline" asChild>
+                                    <Link
+                                        href={setupIndex({
+                                            query: {
+                                                tab: 'rooms',
+                                                type: 'triage',
+                                            },
+                                        })}
+                                    >
+                                        Manage rooms
+                                    </Link>
+                                </Button>
+                            )}
+                            {canViewConsultations && (
+                                <Button variant="outline" asChild>
+                                    <Link href={consultationsIndex()}>
+                                        Doctor consultation queue
+                                    </Link>
+                                </Button>
+                            )}
+                        </div>
                     }
                 />
+
+                {triageRooms.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                        This branch has no active triage room.
+                    </p>
+                ) : (
+                    <nav
+                        aria-label="Triage rooms"
+                        className="flex flex-wrap gap-2"
+                    >
+                        {tabs.map((tab) => (
+                            <Button
+                                key={tab.id ?? 'all'}
+                                asChild
+                                size="sm"
+                                variant={
+                                    tab.id === selectedRoomId
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                            >
+                                <Link
+                                    href={triageIndex(
+                                        tab.id
+                                            ? { query: { room: tab.id } }
+                                            : undefined,
+                                    )}
+                                    aria-current={
+                                        tab.id === selectedRoomId
+                                            ? 'page'
+                                            : undefined
+                                    }
+                                >
+                                    {tab.name} ({tab.patients})
+                                </Link>
+                            </Button>
+                        ))}
+                    </nav>
+                )}
 
                 <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
                     <div className="grid gap-3">
                         <QueueBrowser
                             entries={queueEntries.data}
+                            total={total}
+                            showRoom={selectedRoomId === null}
                             selectedEntryId={selectedEntryId}
                             onSelect={setSelectedEntryId}
                         />
@@ -103,6 +177,13 @@ export default function TriageIndex({
                                 Choose someone from the list, or open the next
                                 patient.
                             </p>
+                            {queueEntries.data.length === 0 && (
+                                <Button variant="outline" asChild>
+                                    <Link href={queueIndex()}>
+                                        Send a patient from the queue
+                                    </Link>
+                                </Button>
+                            )}
                             {queueEntries.data.length > 0 && (
                                 <Button
                                     onClick={() =>

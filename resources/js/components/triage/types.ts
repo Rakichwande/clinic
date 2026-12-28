@@ -20,6 +20,7 @@ export type TriageQueueEntry = {
     id: string;
     emergency: boolean;
     status: 'waiting' | 'triaged';
+    room: string | null;
     queued_at: string;
     from_room: string | null;
     minutes_since_arrived: number | null;
@@ -46,6 +47,12 @@ export type TriageQueueEntry = {
         }>;
     };
     latest_vitals: LatestVitals | null;
+};
+
+export type TriageRoom = {
+    id: string;
+    name: string;
+    patients: number;
 };
 
 export type PaginatedQueue = {

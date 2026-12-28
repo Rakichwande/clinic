@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Facility;
 use App\Models\Patient;
 use App\Models\Payer;
+use App\Models\QueueEntry;
 use App\Models\Room;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -18,7 +19,7 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * Adds made-up patients waiting for triage. Each run adds a new set.
+ * Adds made-up insured patients to the queue, plus one emergency in a triage room. Each run adds a new set.
  * Run InteractiveDemoSeeder first.
  */
 class TriageDemoSeeder extends Seeder
@@ -42,7 +43,7 @@ class TriageDemoSeeder extends Seeder
         Auth::login($admin);
 
         try {
-            // Insured patients go straight to triage, so these appear there at once.
+            // Insured patients skip the cashier, so these can be sent to triage at once.
             $payerId = Payer::query()
                 ->where('facility_id', $facility->id)
                 ->where('type', 'sponsor')
@@ -80,11 +81,27 @@ class TriageDemoSeeder extends Seeder
                         ['payer_id' => $payerId, 'emergency' => $emergency],
                         $request,
                     );
-                    $sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? Room::withoutGlobalScopes()->where('branch_id', $branch->id)->where('type', 'triage')->where('is_active', true)->orderBy('name')->orderBy('id')->value('id') : null);
+                    $sendToQueue->handle($admin, $visit, $branch->id, $request, $emergency ? $this->quietestTriageRoom($branch) : null);
                 }
             });
         } finally {
             Auth::logout();
         }
+    }
+
+    /** Emergencies may share a room, so take the one with the fewest patients. */
+    private function quietestTriageRoom(Branch $branch): ?string
+    {
+        return Room::withoutGlobalScopes()
+            ->where('branch_id', $branch->id)
+            ->where('type', 'triage')
+            ->where('is_active', true)
+            ->orderBy('name')
+            ->get()
+            ->sortBy(fn (Room $room): int => QueueEntry::withoutGlobalScopes()
+                ->where('room_id', $room->id)
+                ->whereIn('status', ['waiting', 'triaged'])
+                ->count())
+            ->first()?->id;
     }
 }

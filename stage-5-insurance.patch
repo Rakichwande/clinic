@@ -1,0 +1,927 @@
+From b6de2a3b1dafd7754b8762c1ad17a33643803dde Mon Sep 17 00:00:00 2001
+From: "Claude (AI assistant)" <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 04:52:56 +0000
+Subject: [PATCH] Capture insurance details, require claim IDs and print
+ insurer invoices
+
+---
+ app/Actions/Billing/CreateInvoice.php         | 16 +++-
+ app/Actions/Billing/TakePayment.php           |  6 ++
+ app/Actions/Patients/RegisterPatient.php      | 10 ++
+ app/Actions/Visits/StartVisit.php             | 21 ++++
+ app/Http/Controllers/BillingController.php    |  2 +
+ .../Controllers/InvoicePrintController.php    | 47 +++++++++
+ app/Http/Requests/StoreInvoiceRequest.php     |  1 +
+ app/Http/Requests/StorePatientRequest.php     |  5 +
+ app/Http/Requests/StoreVisitRequest.php       | 12 +++
+ app/Models/Invoice.php                        |  2 +
+ app/Models/PatientMembership.php              | 18 ++++
+ app/Models/Visit.php                          |  1 +
+ ...026_12_25_000002_add_insurance_details.php | 37 +++++++
+ database/seeders/InteractiveDemoSeeder.php    | 28 +++++-
+ resources/js/app.tsx                          |  1 +
+ .../components/patients/patient-results.tsx   | 19 ++++
+ .../patients/register-patient-form.tsx        | 32 +++++++
+ resources/js/pages/billing/index.tsx          | 44 ++++++++-
+ resources/js/pages/billing/invoice-print.tsx  | 96 +++++++++++++++++++
+ resources/js/pages/patients/index.tsx         |  5 +-
+ routes/web.php                                |  2 +
+ tests/Feature/Billing/InsuranceTest.php       | 88 +++++++++++++++++
+ tests/Feature/Billing/MedicineBillingTest.php |  7 +-
+ tests/Feature/Pharmacy/PharmacyFlowTest.php   |  2 +-
+ 24 files changed, 492 insertions(+), 10 deletions(-)
+ create mode 100644 app/Http/Controllers/InvoicePrintController.php
+ create mode 100644 app/Models/PatientMembership.php
+ create mode 100644 database/migrations/2026_12_25_000002_add_insurance_details.php
+ create mode 100644 resources/js/pages/billing/invoice-print.tsx
+ create mode 100644 tests/Feature/Billing/InsuranceTest.php
+
+diff --git a/app/Actions/Billing/CreateInvoice.php b/app/Actions/Billing/CreateInvoice.php
+index 87171a1..3bdda53 100644
+--- a/app/Actions/Billing/CreateInvoice.php
++++ b/app/Actions/Billing/CreateInvoice.php
+@@ -8,6 +8,7 @@
+ use App\Models\Facility;
+ use App\Models\Invoice;
+ use App\Models\InvoiceItem;
++use App\Models\Payer;
+ use App\Models\Prescription;
+ use App\Models\Service;
+ use App\Models\User;
+@@ -22,7 +23,7 @@ class CreateInvoice
+     public function __construct(private RecordAuditEvent $recordAuditEvent, private StockAvailability $stock) {}
+ 
+     /** @param  array<int, string>|null  $chargeIds  Only these lines; null bills everything. */
+-    public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null): Invoice
++    public function handle(User $actor, Visit $visit, string $currency, Request $request, ?array $chargeIds = null, ?string $claimId = null): Invoice
+     {
+         $currency = strtoupper(trim($currency));
+ 
+@@ -32,7 +33,7 @@ public function handle(User $actor, Visit $visit, string $currency, Request $req
+             ]);
+         }
+ 
+-        return DB::transaction(function () use ($actor, $visit, $currency, $request, $chargeIds): Invoice {
++        return DB::transaction(function () use ($actor, $visit, $currency, $request, $chargeIds, $claimId): Invoice {
+             Facility::query()
+                 ->whereKey($actor->facility_id)
+                 ->lockForUpdate()
+@@ -117,7 +118,18 @@ public function handle(User $actor, Visit $visit, string $currency, Request $req
+                 $nextInvoiceNumber = (int) $matches[1] + 1;
+             }
+ 
++            $insured = Payer::withoutGlobalScopes()->whereKey($lockedVisit->payer_id)->value('type') === 'sponsor';
++
++            if ($insured && blank($claimId)) {
++                throw ValidationException::withMessages([
++                    'claim_id' => 'Enter the claim ID the insurer gave.',
++                    'visit' => 'Enter the claim ID the insurer gave.',
++                ]);
++            }
++
+             $invoice = Invoice::create([
++                'claim_id' => $insured ? trim((string) $claimId) : null,
++                'member_number' => $insured ? $lockedVisit->member_number : null,
+                 'facility_id' => $actor->facility_id,
+                 'branch_id' => $lockedVisit->branch_id,
+                 'visit_id' => $lockedVisit->id,
+diff --git a/app/Actions/Billing/TakePayment.php b/app/Actions/Billing/TakePayment.php
+index 1813c95..066fafa 100644
+--- a/app/Actions/Billing/TakePayment.php
++++ b/app/Actions/Billing/TakePayment.php
+@@ -85,6 +85,12 @@ public function handle(
+                 ->lockForUpdate()
+                 ->firstOrFail();
+ 
++            if ($lockedInvoice->payer?->type === 'sponsor') {
++                throw ValidationException::withMessages([
++                    'amount' => 'This is an insurer invoice. It is not paid at the cashier.',
++                ]);
++            }
++
+             $existingPayment = Payment::withoutGlobalScopes()
+                 ->where('facility_id', $actor->facility_id)
+                 ->where('idempotency_key', $idempotencyKey)
+diff --git a/app/Actions/Patients/RegisterPatient.php b/app/Actions/Patients/RegisterPatient.php
+index 111b1da..6d0495d 100644
+--- a/app/Actions/Patients/RegisterPatient.php
++++ b/app/Actions/Patients/RegisterPatient.php
+@@ -6,6 +6,7 @@
+ use App\Models\Branch;
+ use App\Models\Facility;
+ use App\Models\Patient;
++use App\Models\PatientMembership;
+ use App\Models\User;
+ use Illuminate\Http\Request;
+ use Illuminate\Support\Facades\DB;
+@@ -87,6 +88,15 @@ public function handle(User $actor, string $branchId, array $data, Request $requ
+                 'notes' => $data['notes'] ?? null,
+             ]);
+ 
++            if (filled($data['payer_id'] ?? null)) {
++                PatientMembership::create([
++                    'facility_id' => $actor->facility_id,
++                    'patient_id' => $patient->id,
++                    'payer_id' => $data['payer_id'],
++                    'member_number' => $data['member_number'],
++                ]);
++            }
++
+             $this->recordAuditEvent->handle($actor, 'patients.registered', $request, $patient);
+ 
+             return [
+diff --git a/app/Actions/Visits/StartVisit.php b/app/Actions/Visits/StartVisit.php
+index 77f91b5..05509b7 100644
+--- a/app/Actions/Visits/StartVisit.php
++++ b/app/Actions/Visits/StartVisit.php
+@@ -5,6 +5,8 @@
+ use App\Actions\Audit\RecordAuditEvent;
+ use App\Models\Branch;
+ use App\Models\Patient;
++use App\Models\PatientMembership;
++use App\Models\Payer;
+ use App\Models\User;
+ use App\Models\Visit;
+ use Illuminate\Http\Request;
+@@ -34,11 +36,30 @@ public function handle(
+                 abort(404);
+             }
+ 
++            $payer = filled($data['payer_id'] ?? null)
++                ? Payer::query()->where('facility_id', $actor->facility_id)->find($data['payer_id'])
++                : null;
++            $memberNumber = null;
++
++            if ($payer?->type === 'sponsor') {
++                $membership = PatientMembership::query()->firstOrNew([
++                    'facility_id' => $actor->facility_id,
++                    'patient_id' => $patient->id,
++                    'payer_id' => $payer->id,
++                ]);
++                $memberNumber = filled($data['member_number'] ?? null) ? $data['member_number'] : $membership->member_number;
++
++                if (filled($memberNumber)) {
++                    $membership->fill(['member_number' => $memberNumber])->save();
++                }
++            }
++
+             $visit = Visit::create([
+                 'facility_id' => $actor->facility_id,
+                 'branch_id' => $branchId,
+                 'patient_id' => $patient->id,
+                 'payer_id' => $data['payer_id'] ?? null,
++                'member_number' => $memberNumber,
+                 'status' => 'open',
+                 'emergency' => $data['emergency'],
+                 'started_at' => now(),
+diff --git a/app/Http/Controllers/BillingController.php b/app/Http/Controllers/BillingController.php
+index 3379ee6..74d8a3d 100644
+--- a/app/Http/Controllers/BillingController.php
++++ b/app/Http/Controllers/BillingController.php
+@@ -170,6 +170,7 @@ public function index(Request $request, SignedInRoom $signedInRoom, PatientsInRo
+                 return [
+                     'id' => $invoice->id,
+                     'invoice_number' => $invoice->invoice_number,
++                    'claim_id' => $invoice->claim_id,
+                     'currency' => $invoice->currency,
+                     'total_amount' => $invoice->total_amount,
+                     'paid_amount' => BillingAmount::fromMinorUnits($paidMinorUnits),
+@@ -251,6 +252,7 @@ public function createInvoice(
+             (string) $request->validated('currency'),
+             $request,
+             $request->validated('charge_ids'),
++            $request->validated('claim_id'),
+         );
+ 
+         Inertia::flash('toast', [
+diff --git a/app/Http/Controllers/InvoicePrintController.php b/app/Http/Controllers/InvoicePrintController.php
+new file mode 100644
+index 0000000..b9dc10f
+--- /dev/null
++++ b/app/Http/Controllers/InvoicePrintController.php
+@@ -0,0 +1,47 @@
++<?php
++
++namespace App\Http\Controllers;
++
++use App\Models\Facility;
++use App\Models\Invoice;
++use App\Models\InvoiceItem;
++use App\Models\Visit;
++use Illuminate\Http\Request;
++use Inertia\Inertia;
++use Inertia\Response;
++
++class InvoicePrintController extends Controller
++{
++    public function __invoke(Request $request, Invoice $invoice): Response
++    {
++        abort_unless($request->user()->hasPermissionTo('billing.view'), 403);
++        abort_unless($invoice->facility_id === $request->user()->facility_id
++            && $invoice->branch_id === $request->session()->get('branch_id')
++            && $invoice->payer?->type === 'sponsor', 404);
++        $visit = Visit::query()->with(['patient', 'branch'])->findOrFail($invoice->visit_id);
++        $items = $invoice->items()->where('status', 'active')->get();
++
++        return Inertia::render('billing/invoice-print', [
++            'invoice' => [
++                'number' => $invoice->invoice_number,
++                'claim_id' => $invoice->claim_id,
++                'member_number' => $invoice->member_number,
++                'issued_at' => $invoice->issued_at?->toIso8601String(),
++                'currency' => $invoice->currency,
++                'total' => $invoice->total_amount,
++                'status' => $invoice->status,
++            ],
++            'facility' => Facility::query()->whereKey($invoice->facility_id)->value('name'),
++            'branch' => $visit->branch->name,
++            'insurer' => $invoice->payer->name,
++            'patient' => ['name' => $visit->patient->name, 'number' => $visit->patient->patient_number],
++            'items' => $items->map(fn (InvoiceItem $item): array => [
++                'id' => $item->id,
++                'description' => $item->description,
++                'quantity' => $item->quantity,
++                'unit_price' => $item->unit_price,
++                'total' => $item->total_amount,
++            ]),
++        ]);
++    }
++}
+diff --git a/app/Http/Requests/StoreInvoiceRequest.php b/app/Http/Requests/StoreInvoiceRequest.php
+index b348a7b..cd40ea0 100644
+--- a/app/Http/Requests/StoreInvoiceRequest.php
++++ b/app/Http/Requests/StoreInvoiceRequest.php
+@@ -27,6 +27,7 @@ public function rules(): array
+             'selecting' => ['sometimes', 'boolean'],
+             'charge_ids' => ['required_if:selecting,1', 'array', 'min:1'],
+             'charge_ids.*' => ['uuid'],
++            'claim_id' => ['nullable', 'string', 'max:100'],
+             'currency' => ['required', 'string', 'in:SSP,USD'],
+         ];
+     }
+diff --git a/app/Http/Requests/StorePatientRequest.php b/app/Http/Requests/StorePatientRequest.php
+index d2bba19..63acd7d 100644
+--- a/app/Http/Requests/StorePatientRequest.php
++++ b/app/Http/Requests/StorePatientRequest.php
+@@ -3,6 +3,7 @@
+ namespace App\Http\Requests;
+ 
+ use Illuminate\Foundation\Http\FormRequest;
++use Illuminate\Validation\Rule;
+ 
+ class StorePatientRequest extends FormRequest
+ {
+@@ -31,6 +32,7 @@ protected function prepareForValidation(): void
+             'next_of_kin_phone',
+             'next_of_kin_relationship',
+             'notes',
++            'member_number',
+         ] as $field) {
+             if (is_string($this->input($field))) {
+                 $trimmedValues[$field] = trim($this->input($field));
+@@ -74,6 +76,9 @@ public function rules(): array
+             'next_of_kin_phone' => ['nullable', 'string', 'max:50'],
+             'next_of_kin_relationship' => ['nullable', 'string', 'max:100'],
+             'notes' => ['nullable', 'string', 'max:2000'],
++            'payer_id' => ['nullable', 'required_with:member_number', 'uuid', Rule::exists('payers', 'id')
++                ->where('facility_id', $this->user()->facility_id)->where('type', 'sponsor')->where('is_active', true)],
++            'member_number' => ['nullable', 'required_with:payer_id', 'string', 'max:100'],
+         ];
+     }
+ }
+diff --git a/app/Http/Requests/StoreVisitRequest.php b/app/Http/Requests/StoreVisitRequest.php
+index 7d1a532..569fb34 100644
+--- a/app/Http/Requests/StoreVisitRequest.php
++++ b/app/Http/Requests/StoreVisitRequest.php
+@@ -2,6 +2,7 @@
+ 
+ namespace App\Http\Requests;
+ 
++use App\Models\PatientMembership;
+ use App\Models\Payer;
+ use Illuminate\Foundation\Http\FormRequest;
+ use Illuminate\Validation\Rule;
+@@ -39,6 +40,7 @@ public function rules(): array
+                     ->where('facility_id', $facilityId)
+                     ->where('is_active', true),
+             ],
++            'member_number' => ['nullable', 'string', 'max:100'],
+             'emergency' => ['required', 'boolean'],
+             'triage_room_id' => [
+                 'nullable',
+@@ -65,6 +67,16 @@ public function after(): array
+     {
+         return [
+             function (Validator $validator): void {
++                // Emergencies are never held up for paperwork.
++                if (! $this->boolean('emergency') && ! $this->filled('member_number') && $this->filled('payer_id')
++                    && Payer::query()->whereKey($this->input('payer_id'))->value('type') === 'sponsor'
++                    && ! PatientMembership::query()
++                        ->where('patient_id', $this->route('patient')->id)
++                        ->where('payer_id', $this->input('payer_id'))
++                        ->exists()) {
++                    $validator->errors()->add('member_number', 'Enter the insurance member number.');
++                }
++
+                 // An emergency must never sit unassigned where triage cannot see it.
+                 if ($this->boolean('emergency') && ! $this->filled('triage_room_id')) {
+                     $validator->errors()->add('triage_room_id', 'Choose the triage room for an emergency.');
+diff --git a/app/Models/Invoice.php b/app/Models/Invoice.php
+index 8a3fbe1..9786307 100644
+--- a/app/Models/Invoice.php
++++ b/app/Models/Invoice.php
+@@ -14,6 +14,8 @@
+     'branch_id',
+     'visit_id',
+     'payer_id',
++    'member_number',
++    'claim_id',
+     'invoice_number',
+     'currency',
+     'total_amount',
+diff --git a/app/Models/PatientMembership.php b/app/Models/PatientMembership.php
+new file mode 100644
+index 0000000..628f3e2
+--- /dev/null
++++ b/app/Models/PatientMembership.php
+@@ -0,0 +1,18 @@
++<?php
++
++namespace App\Models;
++
++use App\Concerns\BelongsToFacility;
++use Illuminate\Database\Eloquent\Concerns\HasUuids;
++use Illuminate\Database\Eloquent\Model;
++
++/**
++ * @property string $payer_id
++ * @property string $member_number
++ */
++class PatientMembership extends Model
++{
++    use BelongsToFacility, HasUuids;
++
++    protected $fillable = ['facility_id', 'patient_id', 'payer_id', 'member_number'];
++}
+diff --git a/app/Models/Visit.php b/app/Models/Visit.php
+index 5af7aef..2eb8d80 100644
+--- a/app/Models/Visit.php
++++ b/app/Models/Visit.php
+@@ -32,6 +32,7 @@
+     'branch_id',
+     'patient_id',
+     'payer_id',
++    'member_number',
+     'status',
+     'emergency',
+     'started_at',
+diff --git a/database/migrations/2026_12_25_000002_add_insurance_details.php b/database/migrations/2026_12_25_000002_add_insurance_details.php
+new file mode 100644
+index 0000000..b52c1ba
+--- /dev/null
++++ b/database/migrations/2026_12_25_000002_add_insurance_details.php
+@@ -0,0 +1,37 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('patient_memberships', function (Blueprint $table) {
++            $table->uuid('id')->primary();
++            $table->foreignUuid('facility_id')->constrained()->restrictOnDelete();
++            $table->foreignUuid('patient_id');
++            $table->foreignUuid('payer_id');
++            $table->string('member_number', 100);
++            $table->timestamps();
++            $table->unique(['facility_id', 'patient_id', 'payer_id']);
++            $table->foreign(['facility_id', 'patient_id'])->references(['facility_id', 'id'])->on('patients')->restrictOnDelete();
++            $table->foreign(['facility_id', 'payer_id'])->references(['facility_id', 'id'])->on('payers')->restrictOnDelete();
++        });
++
++        // Copies taken at the time, so later changes never rewrite old records.
++        Schema::table('visits', fn (Blueprint $table) => $table->string('member_number', 100)->nullable());
++        Schema::table('invoices', function (Blueprint $table) {
++            $table->string('member_number', 100)->nullable();
++            $table->string('claim_id', 100)->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('invoices', fn (Blueprint $table) => $table->dropColumn(['member_number', 'claim_id']));
++        Schema::table('visits', fn (Blueprint $table) => $table->dropColumn('member_number'));
++        Schema::dropIfExists('patient_memberships');
++    }
++};
+diff --git a/database/seeders/InteractiveDemoSeeder.php b/database/seeders/InteractiveDemoSeeder.php
+index a61f719..cc4db86 100644
+--- a/database/seeders/InteractiveDemoSeeder.php
++++ b/database/seeders/InteractiveDemoSeeder.php
+@@ -20,6 +20,7 @@
+ use App\Models\Facility;
+ use App\Models\Invoice;
+ use App\Models\Patient;
++use App\Models\PatientMembership;
+ use App\Models\Payer;
+ use App\Models\Price;
+ use App\Models\Product;
+@@ -80,12 +81,37 @@ public function run(): void
+             try {
+                 $this->seedDemoRecords($facility, $branch, $actor);
+                 $this->leaveWaitingPatientsUnassigned($branch);
++                $this->seedMemberships($facility);
+             } finally {
+                 Auth::logout();
+             }
+         });
+     }
+ 
++    /** Obviously invented insurance numbers for every demo patient. */
++    private function seedMemberships(Facility $facility): void
++    {
++        $insurers = Payer::withoutGlobalScopes()->where('facility_id', $facility->id)->where('type', 'sponsor')->get();
++
++        foreach (Patient::withoutGlobalScopes()->where('facility_id', $facility->id)->where('patient_number', 'like', 'DEMO-%')->get() as $patient) {
++            foreach ($insurers as $insurer) {
++                PatientMembership::withoutGlobalScopes()->firstOrCreate(
++                    ['facility_id' => $facility->id, 'patient_id' => $patient->id, 'payer_id' => $insurer->id],
++                    ['member_number' => 'DEMO-MBR-'.substr($patient->patient_number, -4)],
++                );
++            }
++
++            foreach (Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->whereIn('payer_id', $insurers->pluck('id'))->whereNull('member_number')->get() as $visit) {
++                $visit->update(['member_number' => 'DEMO-MBR-'.substr($patient->patient_number, -4)]);
++            }
++
++            foreach (Visit::withoutGlobalScopes()->where('patient_id', $patient->id)->whereNotNull('member_number')->get() as $visit) {
++                Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->whereNotNull('claim_id')->whereNull('member_number')
++                    ->update(['member_number' => $visit->member_number]);
++            }
++        }
++    }
++
+     /** Patients not yet triaged wait on the queue for someone to send them. */
+     private function leaveWaitingPatientsUnassigned(Branch $branch): void
+     {
+@@ -618,7 +644,7 @@ private function payConsultation(Branch $branch, Visit $visit): void
+             ->where('facility_id', $branch->facility_id)
+             ->where('username', 'demo.cashier')
+             ->firstOrFail();
+-        $this->createInvoice->handle($cashier, $visit, 'SSP', $this->demoRequest());
++        $this->createInvoice->handle($cashier, $visit, 'SSP', $this->demoRequest(), null, 'DEMO-CLAIM-'.substr($visit->id, -6));
+         $invoice = Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->latest('issued_at')->firstOrFail();
+ 
+         // Mobile money, so the demo does not depend on an open cash shift.
+diff --git a/resources/js/app.tsx b/resources/js/app.tsx
+index a34d571..051934f 100644
+--- a/resources/js/app.tsx
++++ b/resources/js/app.tsx
+@@ -14,6 +14,7 @@ void createInertiaApp({
+         switch (true) {
+             case name === 'welcome':
+             case name === 'prescriptions/print':
++            case name === 'billing/invoice-print':
+             case name === 'billing/receipt':
+             case name === 'consultations/summary':
+                 return null;
+diff --git a/resources/js/components/patients/patient-results.tsx b/resources/js/components/patients/patient-results.tsx
+index 39b2f82..c62c32a 100644
+--- a/resources/js/components/patients/patient-results.tsx
++++ b/resources/js/components/patients/patient-results.tsx
+@@ -1,3 +1,4 @@
++import { Input } from '@/components/ui/input';
+ import { Form, usePage } from '@inertiajs/react';
+ import VisitController from '@/actions/App/Http/Controllers/VisitController';
+ import InputError from '@/components/input-error';
+@@ -112,6 +113,24 @@ export default function PatientResults({
+                                                 message={errors.visit}
+                                                 className="sm:col-span-2"
+                                             />
++                                            <div className="grid gap-2">
++                                                <Label
++                                                    htmlFor={`member-${patient.id}`}
++                                                >
++                                                    Member number (insured)
++                                                </Label>
++                                                <Input
++                                                    id={`member-${patient.id}`}
++                                                    name="member_number"
++                                                    maxLength={100}
++                                                    placeholder="Blank uses the one on file"
++                                                />
++                                                <InputError
++                                                    message={
++                                                        errors.member_number
++                                                    }
++                                                />
++                                            </div>
+                                             <div className="grid gap-2">
+                                                 <Label
+                                                     htmlFor={`payer-${patient.id}`}
+diff --git a/resources/js/components/patients/register-patient-form.tsx b/resources/js/components/patients/register-patient-form.tsx
+index 9b9ebd3..23a639d 100644
+--- a/resources/js/components/patients/register-patient-form.tsx
++++ b/resources/js/components/patients/register-patient-form.tsx
+@@ -7,8 +7,10 @@ import { Input } from '@/components/ui/input';
+ import { Label } from '@/components/ui/label';
+ 
+ export default function RegisterPatientForm({
++    insurers,
+     onDone,
+ }: {
++    insurers: { id: string; name: string }[];
+     onDone: () => void;
+ }) {
+     return (
+@@ -299,6 +301,36 @@ export default function RegisterPatientForm({
+                                     </div>
+                                 </div>
+                             </fieldset>
++                            <fieldset className="grid gap-3 sm:grid-cols-2">
++                                <legend className="mb-2 font-medium">
++                                    Insurance (leave blank if paying cash)
++                                </legend>
++                                <select
++                                    name="payer_id"
++                                    aria-label="Insurer"
++                                    defaultValue=""
++                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
++                                >
++                                    <option value="">No insurer</option>
++                                    {insurers.map((insurer) => (
++                                        <option
++                                            key={insurer.id}
++                                            value={insurer.id}
++                                        >
++                                            {insurer.name}
++                                        </option>
++                                    ))}
++                                </select>
++                                <input
++                                    name="member_number"
++                                    aria-label="Member number"
++                                    placeholder="Member number"
++                                    maxLength={100}
++                                    className="h-10 rounded-md border border-input bg-background px-3 text-sm"
++                                />
++                                <InputError message={errors.payer_id} />
++                                <InputError message={errors.member_number} />
++                            </fieldset>
+                             <div className="flex justify-end">
+                                 <Button
+                                     type="submit"
+diff --git a/resources/js/pages/billing/index.tsx b/resources/js/pages/billing/index.tsx
+index d1b432a..21c42f5 100644
+--- a/resources/js/pages/billing/index.tsx
++++ b/resources/js/pages/billing/index.tsx
+@@ -78,6 +78,7 @@ type Payment = {
+ type Invoice = {
+     id: string;
+     invoice_number: string;
++    claim_id: string | null;
+     currency: string;
+     total_amount: string;
+     paid_amount: string;
+@@ -636,6 +637,24 @@ export default function BillingIndex({
+                                                             processing,
+                                                         }) => (
+                                                             <>
++                                                                {visit.payer.type ===
++                                                                    'sponsor' && (
++                                                                    <>
++                                                                        <input
++                                                                            name="claim_id"
++                                                                            aria-label="Claim ID"
++                                                                            placeholder="Claim ID"
++                                                                            maxLength={100}
++                                                                            required
++                                                                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
++                                                                        />
++                                                                        <InputError
++                                                                            message={
++                                                                                errors.claim_id
++                                                                            }
++                                                                        />
++                                                                    </>
++                                                                )}
+                                                                 <input
+                                                                     type="hidden"
+                                                                     name="selecting"
+@@ -734,10 +753,14 @@ export default function BillingIndex({
+                                                         : 'secondary'
+                                                 }
+                                             >
+-                                                {invoice.status.replace(
+-                                                    '_',
+-                                                    ' ',
+-                                                )}
++                                                {invoice.payer.type ===
++                                                    'sponsor' &&
++                                                invoice.status !== 'void'
++                                                    ? 'Awaiting insurer'
++                                                    : invoice.status.replace(
++                                                          '_',
++                                                          ' ',
++                                                      )}
+                                             </Badge>
+                                         </div>
+                                     </CardHeader>
+@@ -889,7 +912,20 @@ export default function BillingIndex({
+                                             </div>
+                                         )}
+ 
++                                        {invoice.payer.type === 'sponsor' && (
++                                            <a
++                                                href={`/billing/invoices/${invoice.id}/print`}
++                                                className="text-sm underline underline-offset-4"
++                                            >
++                                                Print insurer invoice
++                                                {invoice.claim_id
++                                                    ? ` · Claim ${invoice.claim_id}`
++                                                    : ''}
++                                            </a>
++                                        )}
++
+                                         {canTakePayments &&
++                                            invoice.payer.type !== 'sponsor' &&
+                                             Number(invoice.balance) > 0 && (
+                                                 <Form
+                                                     {...BillingController.takePayment.form(
+diff --git a/resources/js/pages/billing/invoice-print.tsx b/resources/js/pages/billing/invoice-print.tsx
+new file mode 100644
+index 0000000..33e2027
+--- /dev/null
++++ b/resources/js/pages/billing/invoice-print.tsx
+@@ -0,0 +1,96 @@
++import { Head } from '@inertiajs/react';
++import { Button } from '@/components/ui/button';
++
++type Props = {
++    invoice: {
++        number: string;
++        claim_id: string | null;
++        member_number: string | null;
++        issued_at: string | null;
++        currency: string;
++        total: string;
++        status: string;
++    };
++    facility: string;
++    branch: string;
++    insurer: string;
++    patient: { name: string; number: string };
++    items: {
++        id: string;
++        description: string;
++        quantity: number;
++        unit_price: string;
++        total: string;
++    }[];
++};
++
++export default function InvoicePrint({
++    invoice,
++    facility,
++    branch,
++    insurer,
++    patient,
++    items,
++}: Props) {
++    const details = [
++        ['Invoice', invoice.number],
++        [
++            'Date',
++            invoice.issued_at
++                ? new Date(invoice.issued_at).toLocaleDateString()
++                : '—',
++        ],
++        ['Insurer', insurer],
++        ['Member number', invoice.member_number ?? '—'],
++        ['Claim ID', invoice.claim_id ?? '—'],
++        ['Patient', `${patient.name} (${patient.number})`],
++    ];
++
++    return (
++        <div className="mx-auto grid w-full max-w-2xl gap-4 p-6 text-sm">
++            <Head title={`Invoice ${invoice.number}`} />
++            <h1 className="text-xl font-semibold">
++                {facility} · {branch}
++            </h1>
++            <dl className="grid grid-cols-2 gap-1">
++                {details.map(([label, value]) => (
++                    <div key={label} className="contents">
++                        <dt className="text-muted-foreground">{label}</dt>
++                        <dd>{value}</dd>
++                    </div>
++                ))}
++            </dl>
++            <table className="w-full text-left">
++                <thead>
++                    <tr className="border-b">
++                        <th>Item</th>
++                        <th>Qty</th>
++                        <th>Price</th>
++                        <th className="text-right">Amount</th>
++                    </tr>
++                </thead>
++                <tbody>
++                    {items.map((item) => (
++                        <tr key={item.id} className="border-b">
++                            <td>{item.description}</td>
++                            <td>{item.quantity}</td>
++                            <td>{item.unit_price}</td>
++                            <td className="text-right">{item.total}</td>
++                        </tr>
++                    ))}
++                </tbody>
++            </table>
++            <p className="text-right font-semibold">
++                Total {invoice.currency} {invoice.total}
++            </p>
++            <p>
++                {invoice.status === 'void'
++                    ? 'VOID'
++                    : 'Awaiting insurer payment'}
++            </p>
++            <Button className="print:hidden" onClick={() => window.print()}>
++                Print
++            </Button>
++        </div>
++    );
++}
+diff --git a/resources/js/pages/patients/index.tsx b/resources/js/pages/patients/index.tsx
+index 835cb27..538b40c 100644
+--- a/resources/js/pages/patients/index.tsx
++++ b/resources/js/pages/patients/index.tsx
+@@ -94,7 +94,10 @@ export default function PatientsIndex({
+             />
+ 
+             {auth.canRegisterPatients && registering && (
+-                <RegisterPatientForm onDone={() => setRegistering(false)} />
++                <RegisterPatientForm
++                    insurers={payers.filter((payer) => payer.type === 'sponsor')}
++                    onDone={() => setRegistering(false)}
++                />
+             )}
+         </>
+     );
+diff --git a/routes/web.php b/routes/web.php
+index 2d18ae3..5d4f12b 100644
+--- a/routes/web.php
++++ b/routes/web.php
+@@ -7,6 +7,7 @@
+ use App\Http\Controllers\DashboardController;
+ use App\Http\Controllers\DiagnosisController;
+ use App\Http\Controllers\HandOverController;
++use App\Http\Controllers\InvoicePrintController;
+ use App\Http\Controllers\LaboratoryController;
+ use App\Http\Controllers\OrderController;
+ use App\Http\Controllers\PatientController;
+@@ -112,6 +113,7 @@
+         Route::post('outside/{prescription}', 'buyOutside')->name('visits.outside');
+         Route::post('finalize', 'finalize')->name('visits.finalize');
+     });
++    Route::get('billing/invoices/{invoice}/print', InvoicePrintController::class)->name('billing.invoices.print');
+     Route::post('billing/shifts/open', [BillingController::class, 'openCashShift'])
+         ->name('billing.shifts.open');
+     Route::post('billing/shifts/{shift}/close', [BillingController::class, 'closeCashShift'])
+diff --git a/tests/Feature/Billing/InsuranceTest.php b/tests/Feature/Billing/InsuranceTest.php
+new file mode 100644
+index 0000000..472430c
+--- /dev/null
++++ b/tests/Feature/Billing/InsuranceTest.php
+@@ -0,0 +1,88 @@
++<?php
++
++use App\Models\Invoice;
++use App\Models\Patient;
++use App\Models\PatientMembership;
++use App\Models\Payer;
++use App\Models\Room;
++use App\Models\Service;
++use App\Models\User;
++use App\Models\Visit;
++use Database\Seeders\InteractiveDemoSeeder;
++use Illuminate\Support\Str;
++
++beforeEach(fn () => app(InteractiveDemoSeeder::class)->run());
++
++function insAs(object $test, string $user, string $roomType): object
++{
++    session()->flush();
++    $room = Room::withoutGlobalScopes()->where('type', $roomType)->orderBy('name')->firstOrFail();
++
++    return $test->actingAs(User::query()->where('username', $user)->firstOrFail())
++        ->withSession(['branch_id' => $room->branch_id, 'room_id' => $room->id]);
++}
++
++function insurer(): Payer
++{
++    return Payer::withoutGlobalScopes()->where('code', 'DEMO-INSURER')->firstOrFail();
++}
++
++function insCheckIn(object $test, string $number, ?string $member): object
++{
++    $patient = Patient::withoutGlobalScopes()->where('patient_number', $number)->firstOrFail();
++
++    return insAs($test, 'demo.reception', 'reception')->post(route('patients.visits.store', $patient), [
++        'payer_id' => insurer()->id, 'member_number' => $member, 'emergency' => false,
++        'service_id' => Service::withoutGlobalScopes()->where('code', 'DEMO-CONSULT')->value('id'),
++    ]);
++}
++
++function insVisit(string $number): Visit
++{
++    return Visit::withoutGlobalScopes()->where('status', 'open')
++        ->where('patient_id', Patient::withoutGlobalScopes()->where('patient_number', $number)->value('id'))
++        ->firstOrFail();
++}
++
++it('stores the insurer and member number at registration', function () {
++    insAs($this, 'demo.reception', 'reception')->post(route('patients.store'), [
++        'name' => 'Test Insured', 'sex' => 'female', 'age_years' => 30,
++        'payer_id' => insurer()->id, 'member_number' => 'DEMO-MBR-NEW',
++    ])->assertSessionHasNoErrors();
++
++    expect(PatientMembership::withoutGlobalScopes()->where('member_number', 'DEMO-MBR-NEW')->exists())->toBeTrue();
++});
++
++it('asks for a member number only when none is on file', function () {
++    PatientMembership::withoutGlobalScopes()->delete();
++    insCheckIn($this, 'DEMO-0021', null)->assertSessionHasErrors('member_number');
++    insCheckIn($this, 'DEMO-0021', 'DEMO-MBR-9')->assertSessionHasNoErrors();
++
++    expect(insVisit('DEMO-0021')->member_number)->toBe('DEMO-MBR-9');
++});
++
++it('needs a claim ID, keeps the numbers as invoiced, prints, and takes no cash', function () {
++    insCheckIn($this, 'DEMO-0021', 'DEMO-MBR-A')->assertSessionHasNoErrors();
++    $visit = insVisit('DEMO-0021');
++    $bill = fn (array $extra) => insAs($this, 'demo.cashier', 'billing')
++        ->post(route('billing.invoices.store', $visit), ['currency' => 'SSP', ...$extra]);
++
++    $bill([])->assertSessionHasErrors('claim_id');
++    $bill(['claim_id' => 'CLM-1'])->assertSessionHasNoErrors();
++    $invoice = Invoice::withoutGlobalScopes()->where('visit_id', $visit->id)->firstOrFail();
++    PatientMembership::withoutGlobalScopes()->update(['member_number' => 'CHANGED']);
++
++    expect($invoice)->claim_id->toBe('CLM-1')->member_number->toBe('DEMO-MBR-A');
++    insAs($this, 'demo.cashier', 'billing')->get(route('billing.invoices.print', $invoice))
++        ->assertInertia(fn ($page) => $page->where('invoice.claim_id', 'CLM-1')->where('invoice.member_number', 'DEMO-MBR-A'));
++    insAs($this, 'demo.cashier', 'billing')->post(route('billing.payments.store', $invoice), [
++        'method' => 'mobile_money', 'currency' => 'SSP', 'amount' => $invoice->total_amount,
++        'reference' => 'X', 'idempotency_key' => (string) Str::uuid(),
++    ])->assertSessionHasErrors('amount');
++});
++
++it('gives every demo insurer invoice a member number and claim ID', function () {
++    $insured = Invoice::withoutGlobalScopes()->whereIn('payer_id', Payer::withoutGlobalScopes()->where('type', 'sponsor')->pluck('id'))->get();
++
++    expect($insured->filter(fn (Invoice $invoice) => blank($invoice->claim_id) || blank($invoice->member_number)))->toBeEmpty();
++});
+diff --git a/tests/Feature/Billing/MedicineBillingTest.php b/tests/Feature/Billing/MedicineBillingTest.php
+index 403312d..cfb41cb 100644
+--- a/tests/Feature/Billing/MedicineBillingTest.php
++++ b/tests/Feature/Billing/MedicineBillingTest.php
+@@ -4,6 +4,7 @@
+ use App\Models\Invoice;
+ use App\Models\InvoiceItem;
+ use App\Models\Order;
++use App\Models\Payer;
+ use App\Models\Prescription;
+ use App\Models\Product;
+ use App\Models\QueueEntry;
+@@ -31,7 +32,11 @@ function medVisit(): Visit
+ {
+     $id = QueueEntry::withoutGlobalScopes()->where('status', 'consulted')->value('visit_id');
+ 
+-    return Visit::withoutGlobalScopes()->findOrFail($id);
++    $visit = Visit::withoutGlobalScopes()->findOrFail($id);
++    // These tests take money at the cashier, so the visit is a cash one.
++    $visit->forceFill(['payer_id' => Payer::withoutGlobalScopes()->where('type', 'cash')->value('id')])->save();
++
++    return $visit;
+ }
+ 
+ function medPrescribe(object $test, Visit $visit, string $quantity = '2'): object
+diff --git a/tests/Feature/Pharmacy/PharmacyFlowTest.php b/tests/Feature/Pharmacy/PharmacyFlowTest.php
+index 32f3fd2..1d10647 100644
+--- a/tests/Feature/Pharmacy/PharmacyFlowTest.php
++++ b/tests/Feature/Pharmacy/PharmacyFlowTest.php
+@@ -59,7 +59,7 @@ function rxCharge(Prescription $line): Charge
+ function rxBill(object $test, Visit $visit, array $lines, bool $pay): void
+ {
+     rx($test, 'demo.cashier', 'billing', $visit)->post(route('billing.invoices.store', $visit), [
+-        'currency' => 'SSP', 'selecting' => '1', 'charge_ids' => array_map(fn ($line) => rxCharge($line)->id, $lines),
++        'currency' => 'SSP', 'claim_id' => 'CLM-TEST', 'selecting' => '1', 'charge_ids' => array_map(fn ($line) => rxCharge($line)->id, $lines),
+     ])->assertSessionHasNoErrors();
+ 
+     if ($pay) {
+-- 
+2.43.0
+
