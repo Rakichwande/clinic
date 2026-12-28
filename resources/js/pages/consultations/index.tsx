@@ -1,13 +1,17 @@
 import { Head, Link } from '@inertiajs/react';
 import ConsultationController from '@/actions/App/Http/Controllers/ConsultationController';
+import { RoomTabs } from '@/components/room-tabs';
+import type { StationRoom } from '@/components/room-tabs';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { index as consultationsIndex } from '@/routes/consultations';
+import { index as setupIndex } from '@/routes/setup';
 
 type QueueEntry = {
     id: string;
     emergency: boolean;
+    room: string | null;
     from_lab: boolean;
     patient: {
         id: string;
@@ -35,10 +39,16 @@ export default function ConsultationsIndex({
     openVisits,
     queueEntries,
     canRecordConsultation,
+    consultationRooms,
+    selectedRoomId,
+    canManageRooms,
 }: {
     openVisits: { visit_id: string; name: string; patient_number: string }[];
     queueEntries: PaginatedQueue;
     canRecordConsultation: boolean;
+    consultationRooms: StationRoom[];
+    selectedRoomId: string | null;
+    canManageRooms: boolean;
 }) {
     return (
         <>
@@ -54,10 +64,51 @@ export default function ConsultationsIndex({
                             Patients who have completed triage appear here.
                         </p>
                     </div>
-                    <Button variant="outline" asChild>
-                        <Link href={consultationsIndex()}>Refresh queue</Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {canManageRooms && (
+                            <Button variant="outline" asChild>
+                                <Link
+                                    href={setupIndex({
+                                        query: {
+                                            tab: 'rooms',
+                                            type: 'consultation',
+                                        },
+                                    })}
+                                >
+                                    Manage rooms
+                                </Link>
+                            </Button>
+                        )}
+                        <Button variant="outline" asChild>
+                            <Link
+                                href={consultationsIndex(
+                                    selectedRoomId
+                                        ? { query: { room: selectedRoomId } }
+                                        : undefined,
+                                )}
+                            >
+                                Refresh queue
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
+
+                {consultationRooms.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                        This branch has no active consultation room.
+                    </p>
+                ) : (
+                    <RoomTabs
+                        label="Consultation rooms"
+                        rooms={consultationRooms}
+                        selectedRoomId={selectedRoomId}
+                        href={(room) =>
+                            consultationsIndex(
+                                room ? { query: { room } } : undefined,
+                            )
+                        }
+                    />
+                )}
 
                 {queueEntries.data.length === 0 ? (
                     <Card>
@@ -84,6 +135,9 @@ export default function ConsultationsIndex({
                                                 null
                                                     ? 'Age not recorded'
                                                     : `Age ${entry.patient.age_years}${entry.patient.age_estimated ? ' (estimated)' : ''}`}
+                                                {selectedRoomId === null &&
+                                                    entry.room &&
+                                                    ` · ${entry.room}`}
                                                 {' · Visit started '}
                                                 {new Date(
                                                     entry.visit.started_at,

@@ -49,12 +49,6 @@ export type TriageQueueEntry = {
     latest_vitals: LatestVitals | null;
 };
 
-export type TriageRoom = {
-    id: string;
-    name: string;
-    patients: number;
-};
-
 export type PaginatedQueue = {
     data: TriageQueueEntry[];
     links: Array<{
