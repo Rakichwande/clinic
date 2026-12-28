@@ -121,6 +121,11 @@ export function AppSidebar() {
         ...(auth.isAdmin
             ? [
                   {
+                      title: 'Setup',
+                      href: '/setup',
+                      icon: ClipboardList,
+                  },
+                  {
                       title: 'Branch access',
                       href: '/branch-access',
                       icon: Users,

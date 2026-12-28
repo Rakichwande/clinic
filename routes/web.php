@@ -15,6 +15,7 @@ use App\Http\Controllers\PatientController;
 use App\Http\Controllers\PharmacyController;
 use App\Http\Controllers\PrescriptionController;
 use App\Http\Controllers\QueueController;
+use App\Http\Controllers\SetupController;
 use App\Http\Controllers\TriageController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\VisitController;
@@ -120,6 +121,10 @@ Route::middleware(['auth'])->group(function () {
     Route::get('billing/payments/{payment}/receipt', [BillingController::class, 'receipt'])
         ->name('billing.payments.receipt');
 
+    Route::get('setup', [SetupController::class, 'index'])->name('setup.index');
+    Route::post('setup/stock/receive', [SetupController::class, 'receive'])->name('setup.stock.receive');
+    Route::post('setup/stock/{batch}/count', [SetupController::class, 'count'])->name('setup.stock.count');
+    Route::post('setup/{list}/{id?}', [SetupController::class, 'save'])->name('setup.save');
     Route::get('branch-access', [BranchAccessController::class, 'index'])->name('branch-access.index');
     Route::put('branch-access', [BranchAccessController::class, 'update'])->name('branch-access.update');
     Route::get('users', [UserController::class, 'index'])->name('users.index');
