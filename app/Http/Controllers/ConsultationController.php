@@ -36,14 +36,21 @@ class ConsultationController extends Controller
         abort_unless(is_string($branchId), 403);
 
         $facilityId = $request->user()->facility_id;
-        $queueEntries = QueueEntry::query()
+        $awaiting = QueueEntry::query()
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
-            ->awaitingDoctor()
-            ->whereIn('room_id', $stations->ids($request, 'consultation'))
+            ->awaitingDoctor();
+        $rooms = $stations->tabs($request, 'consultation', $awaiting);
+        // An unknown or switched-off room falls back to showing all of them.
+        $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
+        $shownRoomIds = $selectedRoomId === null ? $stations->ids($request, 'consultation') : [$selectedRoomId];
+
+        $queueEntries = (clone $awaiting)
+            ->whereIn('room_id', $shownRoomIds)
             ->with([
                 'patient:id,facility_id,branch_id,patient_number,name,age_years,date_of_birth,age_estimated',
                 'visit:id,facility_id,branch_id,patient_id,emergency,started_at',
+                'room:id,facility_id,name',
                 'fromRoom:id,facility_id,type',
             ])
             ->orderByDesc('emergency')
@@ -54,6 +61,7 @@ class ConsultationController extends Controller
             ->through(fn (QueueEntry $entry): array => [
                 'id' => $entry->id,
                 'emergency' => $entry->emergency,
+                'room' => $entry->room?->name,
                 'from_lab' => in_array($entry->fromRoom?->type, ['laboratory', 'billing'], true),
                 'patient' => [
                     'id' => $entry->patient->id,
@@ -70,10 +78,13 @@ class ConsultationController extends Controller
 
         return Inertia::render('consultations/index', [
             'queueEntries' => $queueEntries,
+            'consultationRooms' => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
             // Finished but not closed: kept reachable so tests, medicines or diagnoses can still be added.
             'openVisits' => QueueEntry::query()
                 ->where('branch_id', $branchId)
-                ->whereIn('room_id', $stations->ids($request, 'consultation'))
+                ->whereIn('room_id', $shownRoomIds)
                 ->where('status', 'consulted')
                 ->whereNotIn('id', QueueEntry::query()->awaitingDoctor()->select('id'))
                 ->with('patient:id,facility_id,branch_id,patient_number,name')

@@ -36,20 +36,7 @@ class TriageController extends Controller
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereIn('status', ['waiting', 'triaged']);
-        $counts = (clone $atTriage)
-            ->whereIn('room_id', $stations->ids($request, 'triage'))
-            ->selectRaw('room_id, count(*) as total')
-            ->groupBy('room_id')
-            ->pluck('total', 'room_id');
-        $rooms = Room::query()
-            ->whereIn('id', $stations->ids($request, 'triage'))
-            ->orderBy('name')
-            ->get(['id', 'name'])
-            ->map(fn (Room $room): array => [
-                'id' => $room->id,
-                'name' => $room->name,
-                'patients' => (int) ($counts[$room->id] ?? 0),
-            ]);
+        $rooms = $stations->tabs($request, 'triage', $atTriage);
         // An unknown or switched-off room falls back to showing all of them.
         $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
 

@@ -1,3 +1,6 @@
+import { ManageRoomsButton, RoomTabs } from '@/components/room-tabs';
+import type { StationRoom } from '@/components/room-tabs';
+import { index as billingIndex } from '@/routes/billing';
 import HandOverController from '@/actions/App/Http/Controllers/HandOverController';
 import { HandOverPanel } from '@/components/handover-panel';
 import type { HandOverPatient } from '@/components/handover-panel';
@@ -172,7 +175,13 @@ export default function BillingIndex({
     canCloseCashShift,
     canVoid,
     patients,
+    rooms,
+    selectedRoomId,
+    canManageRooms,
 }: {
+    rooms: StationRoom[];
+    selectedRoomId: string | null;
+    canManageRooms: boolean;
     patients: HandOverPatient[];
     canVoid: boolean;
     branchName: string;
@@ -197,6 +206,18 @@ export default function BillingIndex({
                         record payments.
                     </p>
                 </header>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <RoomTabs
+                        label="Cashier rooms"
+                        rooms={rooms}
+                        selectedRoomId={selectedRoomId}
+                        href={(room) =>
+                            billingIndex(room ? { query: { room } } : undefined)
+                        }
+                    />
+                    {canManageRooms && <ManageRoomsButton type="billing" />}
+                </div>
 
                 <HandOverPanel patients={patients} place="billing" />
 
@@ -601,7 +622,8 @@ export default function BillingIndex({
                                                                                     )
                                                                                 }
                                                                             >
-                                                                                Buy outside
+                                                                                Buy
+                                                                                outside
                                                                             </Button>
                                                                         )}
                                                                     {canVoid &&
@@ -631,14 +653,17 @@ export default function BillingIndex({
                                                             processing,
                                                         }) => (
                                                             <>
-                                                                {visit.payer.type ===
+                                                                {visit.payer
+                                                                    .type ===
                                                                     'sponsor' && (
                                                                     <>
                                                                         <input
                                                                             name="claim_id"
                                                                             aria-label="Claim ID"
                                                                             placeholder="Claim ID"
-                                                                            maxLength={100}
+                                                                            maxLength={
+                                                                                100
+                                                                            }
                                                                             required
                                                                             className="h-9 rounded-md border border-input bg-background px-3 text-sm"
                                                                         />

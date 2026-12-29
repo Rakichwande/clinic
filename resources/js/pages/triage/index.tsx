@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Head, Link } from '@inertiajs/react';
 import { LatestVitalsPanel } from '@/components/triage/latest-vitals-panel';
+import { RoomTabs } from '@/components/room-tabs';
+import type { StationRoom } from '@/components/room-tabs';
 import { PageHeader } from '@/components/page-header';
 import { Pagination } from '@/components/pagination';
 import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
@@ -8,7 +10,7 @@ import { PatientBanner } from '@/components/triage/patient-banner';
 import { ProcedureForm } from '@/components/triage/procedure-form';
 import { QueueBrowser } from '@/components/triage/queue-browser';
 import { VitalsForm } from '@/components/triage/vitals-form';
-import type { PaginatedQueue, TriageRoom } from '@/components/triage/types';
+import type { PaginatedQueue } from '@/components/triage/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { index as queueIndex } from '@/routes/queue';
@@ -27,7 +29,7 @@ export default function TriageIndex({
     canViewConsultations,
 }: {
     queueEntries: PaginatedQueue;
-    triageRooms: TriageRoom[];
+    triageRooms: StationRoom[];
     selectedRoomId: string | null;
     canManageRooms: boolean;
     consultationRooms: Array<{ id: string; name: string }>;
@@ -38,15 +40,9 @@ export default function TriageIndex({
     const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
     const selectedEntry =
         queueEntries.data.find((entry) => entry.id === selectedEntryId) ?? null;
-    const tabs = [
-        {
-            id: null,
-            name: 'All rooms',
-            patients: triageRooms.reduce((sum, room) => sum + room.patients, 0),
-        },
-        ...triageRooms,
-    ];
-    const total = tabs.find((tab) => tab.id === selectedRoomId)?.patients ?? 0;
+    const total = triageRooms
+        .filter((room) => !selectedRoomId || room.id === selectedRoomId)
+        .reduce((sum, room) => sum + room.patients, 0);
 
     return (
         <>
@@ -88,38 +84,14 @@ export default function TriageIndex({
                         This branch has no active triage room.
                     </p>
                 ) : (
-                    <nav
-                        aria-label="Triage rooms"
-                        className="flex flex-wrap gap-2"
-                    >
-                        {tabs.map((tab) => (
-                            <Button
-                                key={tab.id ?? 'all'}
-                                asChild
-                                size="sm"
-                                variant={
-                                    tab.id === selectedRoomId
-                                        ? 'default'
-                                        : 'outline'
-                                }
-                            >
-                                <Link
-                                    href={triageIndex(
-                                        tab.id
-                                            ? { query: { room: tab.id } }
-                                            : undefined,
-                                    )}
-                                    aria-current={
-                                        tab.id === selectedRoomId
-                                            ? 'page'
-                                            : undefined
-                                    }
-                                >
-                                    {tab.name} ({tab.patients})
-                                </Link>
-                            </Button>
-                        ))}
-                    </nav>
+                    <RoomTabs
+                        label="Triage rooms"
+                        rooms={triageRooms}
+                        selectedRoomId={selectedRoomId}
+                        href={(room) =>
+                            triageIndex(room ? { query: { room } } : undefined)
+                        }
+                    />
                 )}
 
                 <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">

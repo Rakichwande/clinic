@@ -73,3 +73,15 @@ it('shows all triage rooms or just the chosen one', function () {
     expect($one['selectedRoomId'])->toBe($room->id)
         ->and(collect($one['queueEntries']['data'])->pluck('room')->unique()->all())->toBe(['Triage Room 3']);
 });
+
+it('shows all consultation rooms or just the chosen one', function () {
+    $room = namedRoom($this, 'Consultation Room 2');
+    $props = fn (array $query = []) => $this->get(route('consultations.index', $query))->assertOk()->viewData('page')['props'];
+    $all = $props();
+    $one = $props(['room' => $room->id]);
+
+    expect(collect($all['consultationRooms'])->sum('patients'))->toBe(count($all['queueEntries']['data']))
+        ->and($one['selectedRoomId'])->toBe($room->id)
+        ->and($one['queueEntries']['data'])->not->toBeEmpty()
+        ->and(collect($one['queueEntries']['data'])->pluck('room')->unique()->all())->toBe(['Consultation Room 2']);
+});

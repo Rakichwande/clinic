@@ -6,6 +6,7 @@ use App\Actions\Queue\PatientsInRoom;
 use App\Actions\Queue\StationRooms;
 use App\Models\Batch;
 use App\Models\Product;
+use App\Models\QueueEntry;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Http\Request;
@@ -130,8 +131,16 @@ class PharmacyController extends Controller
                 'reorder_level' => (string) $product->reorder_level,
             ]);
 
+        $rooms = $stations->tabs($request, 'pharmacy', QueueEntry::query()
+            ->where('status', 'consulted')
+            ->whereNull('return_room_id'));
+        $selectedRoomId = $stations->selected($request, $rooms);
+
         return Inertia::render('pharmacy/index', [
-            'patients' => $patientsInRoom->handle($stations->ids($request, 'pharmacy')),
+            'patients' => $patientsInRoom->handle($stations->shown($request, 'pharmacy', $selectedRoomId)),
+            'rooms' => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
             'canDispense' => $request->user()->hasPermissionTo('pharmacy.dispense'),
             'products' => $products,
             'stats' => [

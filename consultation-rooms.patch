@@ -1,0 +1,417 @@
+diff --git a/app/Actions/Queue/StationRooms.php b/app/Actions/Queue/StationRooms.php
+index 7658ed8..8542a31 100644
+--- a/app/Actions/Queue/StationRooms.php
++++ b/app/Actions/Queue/StationRooms.php
+@@ -7,6 +7,7 @@
+ use App\Models\Visit;
+ use Illuminate\Database\Eloquent\Builder;
+ use Illuminate\Http\Request;
++use Illuminate\Support\Collection;
+ 
+ /**
+  * Nobody signs in to a room. Each page covers every active room of its type in
+@@ -32,6 +33,30 @@ public function holding(Request $request, Visit $visit, string $type): ?Room
+             ->first();
+     }
+ 
++    /**
++     * The rooms of this type by name, each with how many of these patients are in it.
++     *
++     * @param  Builder<QueueEntry>  $entries
++     * @return Collection<int, array{id: string, name: string, patients: int}>
++     */
++    public function tabs(Request $request, string $type, Builder $entries): Collection
++    {
++        $counts = (clone $entries)
++            ->whereIn('room_id', $this->ids($request, $type))
++            ->selectRaw('room_id, count(*) as total')
++            ->groupBy('room_id')
++            ->pluck('total', 'room_id');
++
++        return $this->query($request, $type)
++            ->orderBy('name')
++            ->get(['id', 'name'])
++            ->map(fn (Room $room): array => [
++                'id' => $room->id,
++                'name' => $room->name,
++                'patients' => (int) ($counts[$room->id] ?? 0),
++            ]);
++    }
++
+     /** @return Builder<Room> */
+     private function query(Request $request, string $type): Builder
+     {
+diff --git a/app/Http/Controllers/ConsultationController.php b/app/Http/Controllers/ConsultationController.php
+index ce7f0d4..32b214a 100644
+--- a/app/Http/Controllers/ConsultationController.php
++++ b/app/Http/Controllers/ConsultationController.php
+@@ -36,14 +36,21 @@ public function index(Request $request, StationRooms $stations): Response
+         abort_unless(is_string($branchId), 403);
+ 
+         $facilityId = $request->user()->facility_id;
+-        $queueEntries = QueueEntry::query()
++        $awaiting = QueueEntry::query()
+             ->where('facility_id', $facilityId)
+             ->where('branch_id', $branchId)
+-            ->awaitingDoctor()
+-            ->whereIn('room_id', $stations->ids($request, 'consultation'))
++            ->awaitingDoctor();
++        $rooms = $stations->tabs($request, 'consultation', $awaiting);
++        // An unknown or switched-off room falls back to showing all of them.
++        $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
++        $shownRoomIds = $selectedRoomId === null ? $stations->ids($request, 'consultation') : [$selectedRoomId];
++
++        $queueEntries = (clone $awaiting)
++            ->whereIn('room_id', $shownRoomIds)
+             ->with([
+                 'patient:id,facility_id,branch_id,patient_number,name,age_years,date_of_birth,age_estimated',
+                 'visit:id,facility_id,branch_id,patient_id,emergency,started_at',
++                'room:id,facility_id,name',
+                 'fromRoom:id,facility_id,type',
+             ])
+             ->orderByDesc('emergency')
+@@ -54,6 +61,7 @@ public function index(Request $request, StationRooms $stations): Response
+             ->through(fn (QueueEntry $entry): array => [
+                 'id' => $entry->id,
+                 'emergency' => $entry->emergency,
++                'room' => $entry->room?->name,
+                 'from_lab' => in_array($entry->fromRoom?->type, ['laboratory', 'billing'], true),
+                 'patient' => [
+                     'id' => $entry->patient->id,
+@@ -70,10 +78,13 @@ public function index(Request $request, StationRooms $stations): Response
+ 
+         return Inertia::render('consultations/index', [
+             'queueEntries' => $queueEntries,
++            'consultationRooms' => $rooms,
++            'selectedRoomId' => $selectedRoomId,
++            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
+             // Finished but not closed: kept reachable so tests, medicines or diagnoses can still be added.
+             'openVisits' => QueueEntry::query()
+                 ->where('branch_id', $branchId)
+-                ->whereIn('room_id', $stations->ids($request, 'consultation'))
++                ->whereIn('room_id', $shownRoomIds)
+                 ->where('status', 'consulted')
+                 ->whereNotIn('id', QueueEntry::query()->awaitingDoctor()->select('id'))
+                 ->with('patient:id,facility_id,branch_id,patient_number,name')
+diff --git a/app/Http/Controllers/TriageController.php b/app/Http/Controllers/TriageController.php
+index d115dcd..c9b1d1e 100644
+--- a/app/Http/Controllers/TriageController.php
++++ b/app/Http/Controllers/TriageController.php
+@@ -36,20 +36,7 @@ public function index(Request $request, StationRooms $stations): Response
+             ->where('facility_id', $facilityId)
+             ->where('branch_id', $branchId)
+             ->whereIn('status', ['waiting', 'triaged']);
+-        $counts = (clone $atTriage)
+-            ->whereIn('room_id', $stations->ids($request, 'triage'))
+-            ->selectRaw('room_id, count(*) as total')
+-            ->groupBy('room_id')
+-            ->pluck('total', 'room_id');
+-        $rooms = Room::query()
+-            ->whereIn('id', $stations->ids($request, 'triage'))
+-            ->orderBy('name')
+-            ->get(['id', 'name'])
+-            ->map(fn (Room $room): array => [
+-                'id' => $room->id,
+-                'name' => $room->name,
+-                'patients' => (int) ($counts[$room->id] ?? 0),
+-            ]);
++        $rooms = $stations->tabs($request, 'triage', $atTriage);
+         // An unknown or switched-off room falls back to showing all of them.
+         $selectedRoomId = $rooms->firstWhere('id', $request->query('room'))['id'] ?? null;
+ 
+diff --git a/resources/js/components/room-tabs.tsx b/resources/js/components/room-tabs.tsx
+new file mode 100644
+index 0000000..c1c3879
+--- /dev/null
++++ b/resources/js/components/room-tabs.tsx
+@@ -0,0 +1,51 @@
++import { Link } from '@inertiajs/react';
++import { Button } from '@/components/ui/button';
++
++export type StationRoom = {
++    id: string;
++    name: string;
++    patients: number;
++};
++
++export function RoomTabs({
++    label,
++    rooms,
++    selectedRoomId,
++    href,
++}: {
++    label: string;
++    rooms: StationRoom[];
++    selectedRoomId: string | null;
++    href: (roomId: string | null) => React.ComponentProps<typeof Link>['href'];
++}) {
++    const tabs = [
++        {
++            id: null,
++            name: 'All rooms',
++            patients: rooms.reduce((sum, room) => sum + room.patients, 0),
++        },
++        ...rooms,
++    ];
++
++    return (
++        <nav aria-label={label} className="flex flex-wrap gap-2">
++            {tabs.map((tab) => (
++                <Button
++                    key={tab.id ?? 'all'}
++                    asChild
++                    size="sm"
++                    variant={tab.id === selectedRoomId ? 'default' : 'outline'}
++                >
++                    <Link
++                        href={href(tab.id)}
++                        aria-current={
++                            tab.id === selectedRoomId ? 'page' : undefined
++                        }
++                    >
++                        {tab.name} ({tab.patients})
++                    </Link>
++                </Button>
++            ))}
++        </nav>
++    );
++}
+diff --git a/resources/js/components/triage/types.ts b/resources/js/components/triage/types.ts
+index 229f8d1..f1a0621 100644
+--- a/resources/js/components/triage/types.ts
++++ b/resources/js/components/triage/types.ts
+@@ -49,12 +49,6 @@ export type TriageQueueEntry = {
+     latest_vitals: LatestVitals | null;
+ };
+ 
+-export type TriageRoom = {
+-    id: string;
+-    name: string;
+-    patients: number;
+-};
+-
+ export type PaginatedQueue = {
+     data: TriageQueueEntry[];
+     links: Array<{
+diff --git a/resources/js/pages/consultations/index.tsx b/resources/js/pages/consultations/index.tsx
+index d66f994..0696f3c 100644
+--- a/resources/js/pages/consultations/index.tsx
++++ b/resources/js/pages/consultations/index.tsx
+@@ -1,13 +1,17 @@
+ import { Head, Link } from '@inertiajs/react';
+ import ConsultationController from '@/actions/App/Http/Controllers/ConsultationController';
++import { RoomTabs } from '@/components/room-tabs';
++import type { StationRoom } from '@/components/room-tabs';
+ import { Badge } from '@/components/ui/badge';
+ import { Button } from '@/components/ui/button';
+ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+ import { index as consultationsIndex } from '@/routes/consultations';
++import { index as setupIndex } from '@/routes/setup';
+ 
+ type QueueEntry = {
+     id: string;
+     emergency: boolean;
++    room: string | null;
+     from_lab: boolean;
+     patient: {
+         id: string;
+@@ -35,10 +39,16 @@ export default function ConsultationsIndex({
+     openVisits,
+     queueEntries,
+     canRecordConsultation,
++    consultationRooms,
++    selectedRoomId,
++    canManageRooms,
+ }: {
+     openVisits: { visit_id: string; name: string; patient_number: string }[];
+     queueEntries: PaginatedQueue;
+     canRecordConsultation: boolean;
++    consultationRooms: StationRoom[];
++    selectedRoomId: string | null;
++    canManageRooms: boolean;
+ }) {
+     return (
+         <>
+@@ -54,11 +64,52 @@ export default function ConsultationsIndex({
+                             Patients who have completed triage appear here.
+                         </p>
+                     </div>
+-                    <Button variant="outline" asChild>
+-                        <Link href={consultationsIndex()}>Refresh queue</Link>
+-                    </Button>
++                    <div className="flex flex-wrap gap-2">
++                        {canManageRooms && (
++                            <Button variant="outline" asChild>
++                                <Link
++                                    href={setupIndex({
++                                        query: {
++                                            tab: 'rooms',
++                                            type: 'consultation',
++                                        },
++                                    })}
++                                >
++                                    Manage rooms
++                                </Link>
++                            </Button>
++                        )}
++                        <Button variant="outline" asChild>
++                            <Link
++                                href={consultationsIndex(
++                                    selectedRoomId
++                                        ? { query: { room: selectedRoomId } }
++                                        : undefined,
++                                )}
++                            >
++                                Refresh queue
++                            </Link>
++                        </Button>
++                    </div>
+                 </div>
+ 
++                {consultationRooms.length === 0 ? (
++                    <p className="text-sm text-muted-foreground">
++                        This branch has no active consultation room.
++                    </p>
++                ) : (
++                    <RoomTabs
++                        label="Consultation rooms"
++                        rooms={consultationRooms}
++                        selectedRoomId={selectedRoomId}
++                        href={(room) =>
++                            consultationsIndex(
++                                room ? { query: { room } } : undefined,
++                            )
++                        }
++                    />
++                )}
++
+                 {queueEntries.data.length === 0 ? (
+                     <Card>
+                         <CardContent className="py-10 text-center">
+@@ -84,6 +135,9 @@ export default function ConsultationsIndex({
+                                                 null
+                                                     ? 'Age not recorded'
+                                                     : `Age ${entry.patient.age_years}${entry.patient.age_estimated ? ' (estimated)' : ''}`}
++                                                {selectedRoomId === null &&
++                                                    entry.room &&
++                                                    ` · ${entry.room}`}
+                                                 {' · Visit started '}
+                                                 {new Date(
+                                                     entry.visit.started_at,
+diff --git a/resources/js/pages/triage/index.tsx b/resources/js/pages/triage/index.tsx
+index 9bd4253..9a68c5d 100644
+--- a/resources/js/pages/triage/index.tsx
++++ b/resources/js/pages/triage/index.tsx
+@@ -1,6 +1,8 @@
+ import { useState } from 'react';
+ import { Head, Link } from '@inertiajs/react';
+ import { LatestVitalsPanel } from '@/components/triage/latest-vitals-panel';
++import { RoomTabs } from '@/components/room-tabs';
++import type { StationRoom } from '@/components/room-tabs';
+ import { PageHeader } from '@/components/page-header';
+ import { Pagination } from '@/components/pagination';
+ import { MoveToRoomForm } from '@/components/triage/move-to-room-form';
+@@ -8,7 +10,7 @@ import { PatientBanner } from '@/components/triage/patient-banner';
+ import { ProcedureForm } from '@/components/triage/procedure-form';
+ import { QueueBrowser } from '@/components/triage/queue-browser';
+ import { VitalsForm } from '@/components/triage/vitals-form';
+-import type { PaginatedQueue, TriageRoom } from '@/components/triage/types';
++import type { PaginatedQueue } from '@/components/triage/types';
+ import { Button } from '@/components/ui/button';
+ import { Card, CardContent } from '@/components/ui/card';
+ import { index as queueIndex } from '@/routes/queue';
+@@ -27,7 +29,7 @@ export default function TriageIndex({
+     canViewConsultations,
+ }: {
+     queueEntries: PaginatedQueue;
+-    triageRooms: TriageRoom[];
++    triageRooms: StationRoom[];
+     selectedRoomId: string | null;
+     canManageRooms: boolean;
+     consultationRooms: Array<{ id: string; name: string }>;
+@@ -38,15 +40,9 @@ export default function TriageIndex({
+     const [selectedEntryId, setSelectedEntryId] = useState<string | null>(null);
+     const selectedEntry =
+         queueEntries.data.find((entry) => entry.id === selectedEntryId) ?? null;
+-    const tabs = [
+-        {
+-            id: null,
+-            name: 'All rooms',
+-            patients: triageRooms.reduce((sum, room) => sum + room.patients, 0),
+-        },
+-        ...triageRooms,
+-    ];
+-    const total = tabs.find((tab) => tab.id === selectedRoomId)?.patients ?? 0;
++    const total = triageRooms
++        .filter((room) => !selectedRoomId || room.id === selectedRoomId)
++        .reduce((sum, room) => sum + room.patients, 0);
+ 
+     return (
+         <>
+@@ -88,38 +84,14 @@ export default function TriageIndex({
+                         This branch has no active triage room.
+                     </p>
+                 ) : (
+-                    <nav
+-                        aria-label="Triage rooms"
+-                        className="flex flex-wrap gap-2"
+-                    >
+-                        {tabs.map((tab) => (
+-                            <Button
+-                                key={tab.id ?? 'all'}
+-                                asChild
+-                                size="sm"
+-                                variant={
+-                                    tab.id === selectedRoomId
+-                                        ? 'default'
+-                                        : 'outline'
+-                                }
+-                            >
+-                                <Link
+-                                    href={triageIndex(
+-                                        tab.id
+-                                            ? { query: { room: tab.id } }
+-                                            : undefined,
+-                                    )}
+-                                    aria-current={
+-                                        tab.id === selectedRoomId
+-                                            ? 'page'
+-                                            : undefined
+-                                    }
+-                                >
+-                                    {tab.name} ({tab.patients})
+-                                </Link>
+-                            </Button>
+-                        ))}
+-                    </nav>
++                    <RoomTabs
++                        label="Triage rooms"
++                        rooms={triageRooms}
++                        selectedRoomId={selectedRoomId}
++                        href={(room) =>
++                            triageIndex(room ? { query: { room } } : undefined)
++                        }
++                    />
+                 )}
+ 
+                 <div className="grid items-start gap-4 lg:grid-cols-[18rem_minmax(0,1fr)]">
+diff --git a/tests/Feature/Setup/RoomManagementTest.php b/tests/Feature/Setup/RoomManagementTest.php
+index 0f4c094..b39e761 100644
+--- a/tests/Feature/Setup/RoomManagementTest.php
++++ b/tests/Feature/Setup/RoomManagementTest.php
+@@ -73,3 +73,15 @@ function roomData(object $test, string $name): array
+     expect($one['selectedRoomId'])->toBe($room->id)
+         ->and(collect($one['queueEntries']['data'])->pluck('room')->unique()->all())->toBe(['Triage Room 3']);
+ });
++
++it('shows all consultation rooms or just the chosen one', function () {
++    $room = namedRoom($this, 'Consultation Room 2');
++    $props = fn (array $query = []) => $this->get(route('consultations.index', $query))->assertOk()->viewData('page')['props'];
++    $all = $props();
++    $one = $props(['room' => $room->id]);
++
++    expect(collect($all['consultationRooms'])->sum('patients'))->toBe(count($all['queueEntries']['data']))
++        ->and($one['selectedRoomId'])->toBe($room->id)
++        ->and($one['queueEntries']['data'])->not->toBeEmpty()
++        ->and(collect($one['queueEntries']['data'])->pluck('room')->unique()->all())->toBe(['Consultation Room 2']);
++});
