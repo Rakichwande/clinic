@@ -1,6 +1,5 @@
 FROM php:8.3-cli
 
-# Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 # System deps + PHP extensions
@@ -18,14 +17,14 @@ RUN curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
 WORKDIR /var/www/html
 COPY . .
 
-# Build frontend (dummy APP_KEY only for build-time Wayfinder generation)
-RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
-    ( [ -f package-lock.json ] && npm ci --include=dev || npm install --include=dev ) \
-    && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= npm run build
+# Build frontend
+RUN export APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+    && if [ -f package-lock.json ]; then npm ci --include=dev; else npm install --include=dev; fi \
+    && npm run build
 
 # Production PHP deps
-RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
-    composer install --no-dev --optimize-autoloader --no-interaction
+RUN export APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+    && composer install --no-dev --optimize-autoloader --no-interaction
 
 EXPOSE 8000
 
