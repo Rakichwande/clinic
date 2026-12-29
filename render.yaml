@@ -21,12 +21,13 @@ services:
       - key: DB_DIRECT_URL
         sync: false
       - key: SESSION_DRIVER
-        value: database
+        value: file
       - key: CACHE_STORE
-        value: database
+        value: file
       - key: QUEUE_CONNECTION
         value: sync
       - key: LOG_CHANNEL
         value: stderr
       - key: LOG_LEVEL
         value: info
+        
