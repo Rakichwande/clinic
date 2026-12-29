@@ -6,6 +6,7 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 # System deps + PHP extensions
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git curl zip unzip libpq-dev libsqlite3-dev libonig-dev libxml2-dev libzip-dev libicu-dev \
+    libcurl4-openssl-dev pkg-config \
     && docker-php-ext-install pdo_pgsql pdo_sqlite mbstring xml zip curl bcmath intl opcache \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
@@ -19,7 +20,7 @@ COPY . .
 
 # Build frontend (dummy APP_KEY only for build-time Wayfinder generation)
 RUN APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
-    ( [ -f package-lock.json ] && npm ci || npm install ) \
+    ( [ -f package-lock.json ] && npm ci --include=dev || npm install --include=dev ) \
     && APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= npm run build
 
 # Production PHP deps
