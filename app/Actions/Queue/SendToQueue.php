@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 
 class SendToQueue
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent, private ConsultationFeeGate $gate) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private ConsultationFeeGate $gate, private LeastBusyRoom $leastBusyRoom) {}
 
     public function handle(User $actor, Visit $visit, string $branchId, Request $request, ?string $triageRoomId = null): QueueEntry
     {
@@ -92,13 +92,7 @@ class SendToQueue
             $mustPay = $this->gate->applies($lockedVisit);
 
             $cashierRoomId = $mustPay
-                ? Room::withoutGlobalScopes()
-                    ->where('facility_id', $actor->facility_id)
-                    ->where('branch_id', $branchId)
-                    ->where('type', 'billing')
-                    ->where('is_active', true)
-                    ->orderBy('name')
-                    ->value('id')
+                ? $this->leastBusyRoom->handle($actor->facility_id, $branchId, 'billing')?->id
                 : null;
 
             if ($mustPay && $cashierRoomId === null) {

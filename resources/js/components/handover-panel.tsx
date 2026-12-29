@@ -9,6 +9,7 @@ export type HandOverPatient = {
     name: string;
     patient_number: string;
     emergency: boolean;
+    room: string | null;
     note: string | null;
     outside: { medicine: string; url: string }[];
     lines: {
@@ -43,6 +44,7 @@ function Patient({
         <div className="grid gap-3 rounded-md border p-4 text-sm">
             <p className="font-medium">
                 {patient.name} · {patient.patient_number}
+                {patient.room && ` · ${patient.room}`}
                 {patient.emergency && (
                     <span className="text-destructive"> · Emergency</span>
                 )}
@@ -139,7 +141,9 @@ function Patient({
                             variant="outline"
                             disabled={!form.data.note.trim()}
                             onClick={() =>
-                                form.post(HandOverController.sendBack.url(visit))
+                                form.post(
+                                    HandOverController.sendBack.url(visit),
+                                )
                             }
                         >
                             Send to{' '}

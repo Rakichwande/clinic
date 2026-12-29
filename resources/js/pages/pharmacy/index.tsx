@@ -1,5 +1,7 @@
 import { HandOverPanel } from '@/components/handover-panel';
 import type { HandOverPatient } from '@/components/handover-panel';
+import { ManageRoomsButton, RoomTabs } from '@/components/room-tabs';
+import type { StationRoom } from '@/components/room-tabs';
 import { Head, Link } from '@inertiajs/react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -174,7 +176,13 @@ export default function PharmacyIndex({
     expiringBatches,
     patients,
     canDispense,
+    rooms,
+    selectedRoomId,
+    canManageRooms,
 }: {
+    rooms: StationRoom[];
+    selectedRoomId: string | null;
+    canManageRooms: boolean;
     patients: HandOverPatient[];
     canDispense: boolean;
     products: Paginated<ProductStock>;
@@ -196,6 +204,20 @@ export default function PharmacyIndex({
                         Review facility stock, reorder levels, and batch expiry.
                         Available quantities exclude expired stock.
                     </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                    <RoomTabs
+                        label="Pharmacy rooms"
+                        rooms={rooms}
+                        selectedRoomId={selectedRoomId}
+                        href={(room) =>
+                            pharmacyIndex(
+                                room ? { query: { room } } : undefined,
+                            )
+                        }
+                    />
+                    {canManageRooms && <ManageRoomsButton type="pharmacy" />}
                 </div>
 
                 <HandOverPanel

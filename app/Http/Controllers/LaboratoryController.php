@@ -69,10 +69,23 @@ class LaboratoryController extends Controller
             ->reject(fn (QueueEntry $entry): bool => $this->heldForPayment($entry, $routeLabPatient))
             ->values();
 
+        $rooms = $stations->tabs($request, 'laboratory', QueueEntry::query()->whereKey($entries->pluck('id')));
+        $selectedRoomId = $stations->selected($request, $rooms);
+        // Patients not yet sent to a lab room appear under All rooms only.
+        $allCount = $entries->count();
+
+        if ($selectedRoomId !== null) {
+            $entries = $entries->where('room_id', $selectedRoomId)->values();
+        }
+
         $selected = $entries->firstWhere('visit_id', $request->query('visit'))
             ?? $entries->first();
 
         return Inertia::render('laboratory/index', [
+            'rooms' => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'allCount' => $allCount,
+            'canManageRooms' => $request->user()->hasPermissionTo('setup.manage'),
             'patients' => $entries->map(fn (QueueEntry $entry): array => [
                 'visit_id' => $entry->visit_id,
                 'name' => $entry->patient->name,
@@ -172,7 +185,9 @@ class LaboratoryController extends Controller
     {
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
-        return to_route('laboratory.index', ['visit' => $visitId]);
+        parse_str((string) parse_url(url()->previous(), PHP_URL_QUERY), $previous);
+
+        return to_route('laboratory.index', array_filter(['visit' => $visitId, 'room' => $previous['room'] ?? null]));
     }
 
     /** @return array<string, mixed> */

@@ -67,7 +67,15 @@ class BillingController extends Controller
             ->limit(10)
             ->get();
 
+        $rooms = $stations->tabs($request, 'billing', QueueEntry::query()->where('status', '!=', 'completed'));
+        $selectedRoomId = $stations->selected($request, $rooms);
+
+        // A room tab narrows who is waiting. Invoices stay complete, so receipts remain findable.
         $pendingVisits = Visit::query()
+            ->when($selectedRoomId, fn (Builder $query) => $query->whereIn(
+                'id',
+                QueueEntry::query()->where('room_id', $selectedRoomId)->select('visit_id'),
+            ))
             ->where('facility_id', $facilityId)
             ->where('branch_id', $branchId)
             ->whereHas(
@@ -207,8 +215,11 @@ class BillingController extends Controller
             });
 
         return Inertia::render('billing/index', [
+            'rooms' => $rooms,
+            'selectedRoomId' => $selectedRoomId,
+            'canManageRooms' => $actor->hasPermissionTo('setup.manage'),
             'branchName' => $branch->name,
-            'patients' => $patientsInRoom->handle($stations->ids($request, 'billing')),
+            'patients' => $patientsInRoom->handle($stations->shown($request, 'billing', $selectedRoomId)),
             'pendingVisits' => $pendingVisits,
             'invoices' => $invoices,
             'canCreateInvoices' => $actor->can('billing.create_invoice'),
@@ -243,7 +254,7 @@ class BillingController extends Controller
             'message' => 'Invoice created.',
         ]);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 
     public function openCashShift(
@@ -265,7 +276,7 @@ class BillingController extends Controller
             'message' => 'Cash shift opened.',
         ]);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 
     public function closeCashShift(
@@ -285,7 +296,7 @@ class BillingController extends Controller
             'message' => 'Cash shift closed.',
         ]);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 
     public function takePayment(
@@ -315,7 +326,7 @@ class BillingController extends Controller
             'message' => 'Payment recorded.',
         ]);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 
     public function receipt(Request $request, Payment $payment): Response
@@ -504,7 +515,7 @@ class BillingController extends Controller
         $action->handle($request->user(), $charge, $request->validated('reason'), $request);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Charge voided.']);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 
     public function voidItem(VoidBillingRequest $request, InvoiceItem $item, VoidItem $action): RedirectResponse
@@ -513,6 +524,6 @@ class BillingController extends Controller
         $action->handle($request->user(), $item, $request->validated('reason'), $request);
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Invoice item voided.']);
 
-        return to_route('billing.index');
+        return back(fallback: route('billing.index'));
     }
 }

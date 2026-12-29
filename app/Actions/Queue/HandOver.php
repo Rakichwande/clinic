@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 /** Moves a patient the doctor has finished with between Doctor, Billing and Pharmacy. */
 class HandOver
 {
-    public function __construct(private RecordAuditEvent $recordAuditEvent) {}
+    public function __construct(private RecordAuditEvent $recordAuditEvent, private LeastBusyRoom $leastBusyRoom) {}
 
     public function handle(User $actor, Visit $visit, string $fromRoomId, string $toType, ?string $note, Request $request): void
     {
@@ -30,15 +30,14 @@ class HandOver
                 throw ValidationException::withMessages(['visit' => 'This patient is no longer waiting in your room.']);
             }
 
-            $rooms = Room::withoutGlobalScopes()
-                ->where('facility_id', $actor->facility_id)
-                ->where('branch_id', $visit->branch_id)
-                ->where('type', $toType)
-                ->where('is_active', true)
-                ->orderBy('name');
+            // A patient going back to the doctor returns to the same room.
             $room = ($toType === 'consultation' && $entry->doctor_room_id !== null
-                ? (clone $rooms)->whereKey($entry->doctor_room_id)->first()
-                : null) ?? $rooms->first();
+                ? Room::withoutGlobalScopes()
+                    ->where('branch_id', $visit->branch_id)
+                    ->where('type', $toType)
+                    ->where('is_active', true)
+                    ->find($entry->doctor_room_id)
+                : null) ?? $this->leastBusyRoom->handle($actor->facility_id, $visit->branch_id, $toType);
 
             if ($room === null) {
                 throw ValidationException::withMessages(['visit' => "No active {$toType} room is set up."]);

@@ -57,6 +57,27 @@ class StationRooms
             ]);
     }
 
+    /**
+     * The room picked in the page's tabs. Anything unknown means all rooms.
+     *
+     * @param  Collection<int, array{id: string, name: string, patients: int}>  $tabs
+     */
+    public function selected(Request $request, Collection $tabs): ?string
+    {
+        return $tabs->firstWhere('id', $request->query('room'))['id'] ?? null;
+    }
+
+    /**
+     * The picked room, or every active room of the type, for use in whereIn().
+     *
+     * @return Builder<Room>
+     */
+    public function shown(Request $request, string $type, ?string $selected): Builder
+    {
+        return $this->ids($request, $type)
+            ->when($selected, fn (Builder $query) => $query->whereKey($selected));
+    }
+
     /** @return Builder<Room> */
     private function query(Request $request, string $type): Builder
     {

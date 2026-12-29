@@ -130,6 +130,9 @@ class HandOverController extends Controller
     {
         Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
 
-        return to_route($route);
+        // Keep the room tab when the action leads back to the page it came from.
+        $previous = url()->previous();
+
+        return str_starts_with($previous, route($route)) ? redirect()->to($previous) : to_route($route);
     }
 }

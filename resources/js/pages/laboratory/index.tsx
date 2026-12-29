@@ -2,6 +2,8 @@ import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import LaboratoryController from '@/actions/App/Http/Controllers/LaboratoryController';
+import { ManageRoomsButton, RoomTabs } from '@/components/room-tabs';
+import type { StationRoom } from '@/components/room-tabs';
 import { AddTests } from '@/components/laboratory/add-tests';
 import { TestPanel } from '@/components/laboratory/test-panel';
 import type { LabVisit, QueuedPatient } from '@/components/laboratory/types';
@@ -19,6 +21,10 @@ type Props = {
     canCollectSamples: boolean;
     canEnterResults: boolean;
     canApproveResults: boolean;
+    rooms: StationRoom[];
+    selectedRoomId: string | null;
+    allCount: number;
+    canManageRooms: boolean;
 };
 
 export default function LaboratoryIndex({
@@ -28,6 +34,10 @@ export default function LaboratoryIndex({
     canCollectSamples,
     canEnterResults,
     canApproveResults,
+    rooms,
+    selectedRoomId,
+    allCount,
+    canManageRooms,
 }: Props) {
     const { errors } = usePage().props;
     const [picked, setPicked] = useState<string | null>(null);
@@ -36,6 +46,7 @@ export default function LaboratoryIndex({
         orders.find((item) => item.id === picked) ??
         orders.find((item) => item.status !== 'completed') ??
         orders[0];
+    const roomQuery = selectedRoomId ? { room: selectedRoomId } : {};
     const allDone = orders.every((item) => item.status === 'completed');
 
     return (
@@ -45,19 +56,39 @@ export default function LaboratoryIndex({
                 title="Laboratory"
                 description="Request tests, collect samples and send results back to the doctor."
                 actions={
-                    <Button variant="outline" asChild>
-                        <Link
-                            href={laboratoryIndex({
-                                query: current
-                                    ? { visit: current.visit_id }
-                                    : {},
-                            })}
-                        >
-                            Refresh
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        {canManageRooms && (
+                            <ManageRoomsButton type="laboratory" />
+                        )}
+                        <Button variant="outline" asChild>
+                            <Link
+                                href={laboratoryIndex({
+                                    query: {
+                                        ...roomQuery,
+                                        ...(current
+                                            ? { visit: current.visit_id }
+                                            : {}),
+                                    },
+                                })}
+                            >
+                                Refresh
+                            </Link>
+                        </Button>
+                    </div>
                 }
             />
+
+            <div className="my-4">
+                <RoomTabs
+                    label="Laboratory rooms"
+                    rooms={rooms}
+                    allCount={allCount}
+                    selectedRoomId={selectedRoomId}
+                    href={(room) =>
+                        laboratoryIndex(room ? { query: { room } } : undefined)
+                    }
+                />
+            </div>
 
             {current === null ? (
                 <p className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
@@ -70,7 +101,10 @@ export default function LaboratoryIndex({
                             <Link
                                 key={patient.visit_id}
                                 href={laboratoryIndex({
-                                    query: { visit: patient.visit_id },
+                                    query: {
+                                        ...roomQuery,
+                                        visit: patient.visit_id,
+                                    },
                                 })}
                                 preserveScroll
                                 className={cn(

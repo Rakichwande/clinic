@@ -2,6 +2,7 @@
 
 namespace App\Actions\Laboratory;
 
+use App\Actions\Queue\LeastBusyRoom;
 use App\Models\Charge;
 use App\Models\Order;
 use App\Models\Payer;
@@ -16,6 +17,8 @@ use App\Models\Visit;
  */
 class RouteLabPatient
 {
+    public function __construct(private LeastBusyRoom $leastBusyRoom) {}
+
     /** Returns the room type the patient is now queued at, or null if they are not on a lab visit. */
     public function handle(Visit $visit): ?string
     {
@@ -32,13 +35,13 @@ class RouteLabPatient
 
         $type = $this->owesForTests($visit) ? 'billing' : 'laboratory';
 
+        // Someone already in a room of the right type stays there.
         $room = Room::withoutGlobalScopes()
-            ->where('facility_id', $visit->facility_id)
             ->where('branch_id', $visit->branch_id)
             ->where('type', $type)
             ->where('is_active', true)
-            ->orderBy('name')
-            ->first();
+            ->find($queueEntry->room_id)
+            ?? $this->leastBusyRoom->handle($visit->facility_id, $visit->branch_id, $type);
 
         if ($room !== null && $queueEntry->room_id !== $room->id) {
             $queueEntry->update([

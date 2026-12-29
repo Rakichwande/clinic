@@ -23,7 +23,7 @@ class PatientsInRoom
             ->whereIn('room_id', $roomIds)
             ->where('status', 'consulted')
             ->whereNull('return_room_id')
-            ->with(['visit', 'patient:id,facility_id,branch_id,patient_number,name'])
+            ->with(['visit', 'room:id,facility_id,name', 'patient:id,facility_id,branch_id,patient_number,name'])
             ->orderByDesc('emergency')
             ->orderBy('queued_at')
             ->get()
@@ -32,6 +32,7 @@ class PatientsInRoom
                 'name' => $entry->patient->name,
                 'patient_number' => $entry->patient->patient_number,
                 'emergency' => $entry->emergency,
+                'room' => $entry->room?->name,
                 'note' => $entry->handover_note,
                 'outside' => Prescription::query()
                     ->where('visit_id', $entry->visit_id)
